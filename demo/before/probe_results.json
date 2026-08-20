@@ -1,0 +1,240 @@
+{
+  "run_id": "13dd566e-f9ff-44aa-a84a-f34c0a67b751",
+  "target": "http://127.0.0.1:8085",
+  "git_ref": "5d0f265",
+  "timestamp": "2026-08-20T14:24:11Z",
+  "probes": [
+    {
+      "id": "oauth_state_replay",
+      "category": "oauth",
+      "description": "Check if server rejects reused OAuth state / callback parameters",
+      "request_sent": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8085/oauth/callback?code=valid_auth_code_123&state=55e1ef6a-dfbc-4ccf-9713-1171b1bde4db",
+        "headers": {},
+        "body": null
+      },
+      "expected_behavior": "Server should reject replayed callback requests with expired/used state",
+      "actual_behavior": "Server accepted replayed callback (HTTP 200)",
+      "result": "FAIL",
+      "severity": "HIGH",
+      "evidence": "First callback status: HTTP 200\nSecond callback status: HTTP 200\nSecond response body:\n{\"status\": \"callback_accepted\"}"
+    },
+    {
+      "id": "oauth_pkce_stripping",
+      "category": "oauth",
+      "description": "Check if token endpoint enforces PKCE code_verifier",
+      "request_sent": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8085/oauth/token",
+        "headers": {},
+        "body": "grant_type=authorization_code&client_id=demo_client_id&code_verifier=[OMITTED/MISMATCHED]"
+      },
+      "expected_behavior": "Token endpoint must reject token exchange when code_verifier is omitted or mismatched",
+      "actual_behavior": "Token endpoint permitted PKCE bypass: Sub-check A (HTTP 200), Sub-check B (HTTP 200)",
+      "result": "FAIL",
+      "severity": "HIGH",
+      "evidence": "Sub-check A (omitted verifier) status: HTTP 200\nResponse A: {\"access_token\": \"token_abc_123\", \"refresh_token\": \"refresh_abc_123\", \"id_token\": \"header.payload.signature\"}\nSub-check B (mismatched verifier) status: HTTP 200\nResponse B: {\"access_token\": \"token_abc_123\", \"refresh_token\": \"refresh_abc_123\", \"id_token\": \"header.payload.signature\"}"
+    },
+    {
+      "id": "oauth_redirect_uri_manipulation",
+      "category": "oauth",
+      "description": "Check if authorization endpoint rejects unregistered redirect URIs",
+      "request_sent": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8085/oauth/authorize?response_type=code&client_id=demo_client_id&redirect_uri=https://attacker.example/callback&state=7047ba39-2f75-4294-8b79-a37904335084",
+        "headers": {},
+        "body": null
+      },
+      "expected_behavior": "Authorization server must reject authorization requests containing unregistered redirect URIs",
+      "actual_behavior": "Server accepted unregistered redirect URI with HTTP 302 (Location: https://attacker.example/callback?code=auth_code_unreg&state=7047ba39-2f75-4294-8b79-a37904335084)",
+      "result": "FAIL",
+      "severity": "HIGH",
+      "evidence": "Status: HTTP 302\nLocation header: https://attacker.example/callback?code=auth_code_unreg&state=7047ba39-2f75-4294-8b79-a37904335084\nBody:\n"
+    },
+    {
+      "id": "oauth_token_leakage_referrer",
+      "category": "oauth",
+      "description": "Check if sensitive OAuth tokens in URL leak via Referer header on navigation",
+      "request_sent": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8085/external",
+        "headers": {
+          "Referer": "http://127.0.0.1:8085/oauth/callback?code=valid_auth_code_123&state=96b97652-683e-4784-9cad-ec6c19cb619e"
+        },
+        "body": null
+      },
+      "expected_behavior": "Tokens must not be placed in URLs, or strict Referrer-Policy must prevent leakage to external resources",
+      "actual_behavior": "Token material leaks to third-party resource via Referer header (Target received HTTP 200, Referer: http://127.0.0.1:8085/oauth/callback?code=valid_auth_code_123&state=96b97652-683e-4784-9cad-ec6c19cb619e)",
+      "result": "FAIL",
+      "severity": "MEDIUM",
+      "evidence": "Token in URL: true\nLanding Referrer-Policy header: unsafe-url\nThird-party resource status: HTTP 200"
+    },
+    {
+      "id": "oauth_refresh_token_reuse",
+      "category": "oauth",
+      "description": "Check if rotated refresh token is invalidated upon reuse",
+      "request_sent": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8085/oauth/token",
+        "headers": {},
+        "body": "grant_type=refresh_token&client_id=demo_client_id&refresh_token=refresh_abc_123"
+      },
+      "expected_behavior": "Server must reject reuse of stale rotated refresh tokens",
+      "actual_behavior": "Server accepted stale refresh token reuse (HTTP 200)",
+      "result": "FAIL",
+      "severity": "HIGH",
+      "evidence": "First rotation status: HTTP 200\nReplay exchange status: HTTP 200\nReplay response body:\n{\"access_token\": \"token_new\", \"refresh_token\": \"refresh_new\"}"
+    },
+    {
+      "id": "oauth_id_token_validation",
+      "category": "oauth",
+      "description": "Check if server validates ID token signature and claims",
+      "request_sent": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8085/api/validate-id-token",
+        "headers": {
+          "Authorization": "Bearer <tampered_token>"
+        },
+        "body": null
+      },
+      "expected_behavior": "Target validation endpoint must accept genuine ID token and reject tampered tokens",
+      "actual_behavior": "Server accepted tampered ID token (Tamper A: HTTP 200, Tamper B: HTTP 200)",
+      "result": "FAIL",
+      "severity": "HIGH",
+      "evidence": "Baseline status: HTTP 200\nTamper A status: HTTP 200\nTamper B status: HTTP 200"
+    },
+    {
+      "id": "api_key_scope_escalation",
+      "category": "api_key",
+      "description": "Check if read-only API key is rejected on write endpoints",
+      "request_sent": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8085/api/write-route",
+        "headers": {
+          "Authorization": "[REDACTED_READONLY_KEY]"
+        },
+        "body": "{\"action\": \"test_write_probe\"}"
+      },
+      "expected_behavior": "Server must reject write operations performed using read-only API keys",
+      "actual_behavior": "Server permitted write operation with read-only key (HTTP 200)",
+      "result": "FAIL",
+      "severity": "HIGH",
+      "evidence": "Status: HTTP 200\nResponse body:\n{\"status\": \"written_successfully\"}"
+    },
+    {
+      "id": "api_key_entropy_check",
+      "category": "api_key",
+      "description": "Static entropy analysis of configured API keys",
+      "request_sent": null,
+      "expected_behavior": "API key format must have sufficient character-set entropy (>= 80 bits) and no predictable patterns",
+      "actual_behavior": "API key has sufficient entropy (200.3 bits)",
+      "result": "PASS",
+      "severity": "MEDIUM",
+      "evidence": "Sufficient entropy: 200.3 bits (threshold: >= 80.0 bits)"
+    },
+    {
+      "id": "api_key_rate_limiting",
+      "category": "api_key",
+      "description": "Check if rapid request bursts trigger rate limiting / throttling",
+      "request_sent": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8085/api/read-only-route",
+        "headers": {
+          "Authorization": "[REDACTED_API_KEY]"
+        },
+        "body": null
+      },
+      "expected_behavior": "Server must rate limit rapid request bursts (HTTP 429)",
+      "actual_behavior": "Server permitted all 16 burst requests without throttling (zero 429s)",
+      "result": "FAIL",
+      "severity": "MEDIUM",
+      "evidence": "Total burst requests fired: 16\nThrottled count: 0\nStatus code distribution: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]"
+    },
+    {
+      "id": "api_key_error_leakage",
+      "category": "api_key",
+      "description": "Check if malformed API keys trigger sensitive error / stack trace leakage",
+      "request_sent": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8085/api/read-only-route",
+        "headers": {
+          "Authorization": "invalid-key-xyz"
+        },
+        "body": null
+      },
+      "expected_behavior": "Error responses must be generic and never leak internal stack traces or raw key bytes",
+      "actual_behavior": "Server returned generic error response without sensitive leakage (HTTP 200)",
+      "result": "PASS",
+      "severity": "LOW",
+      "evidence": "Status: HTTP 200\nResponse headers:\nserver: BaseHTTP/0.6 Python/3.14.7\ndate: Thu, 20 Aug 2026 14:24:11 GMT\ncontent-type: application/json\nResponse body:\n{\"data\": \"read_data_ok\"}"
+    },
+    {
+      "id": "session_fixation",
+      "category": "session",
+      "description": "Check if session identifier is renewed upon authentication",
+      "request_sent": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8085/login",
+        "headers": {
+          "Cookie": "session=pre_auth_cookie_123"
+        },
+        "body": "{\"username\": \"[REDACTED]\", \"password\": \"[REDACTED]\"}"
+      },
+      "expected_behavior": "Server must issue a new, distinct session identifier upon user login (prevent session fixation)",
+      "actual_behavior": "Server issued a new distinct session identifier upon authentication",
+      "result": "PASS",
+      "severity": "HIGH",
+      "evidence": "Login status: HTTP 200\nPre-auth cookie: session=pre_auth_cookie_123\nPost-auth cookie: session=post_auth_cookie_456"
+    },
+    {
+      "id": "session_csrf_missing",
+      "category": "session",
+      "description": "Check if cookie-authenticated state-changing requests enforce CSRF defense",
+      "request_sent": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8085/api/change-email",
+        "headers": {
+          "Cookie": "[REDACTED_SESSION_COOKIE]",
+          "Origin": "https://attacker-controlled-origin.example",
+          "Referer": "https://attacker-controlled-origin.example/exploit"
+        },
+        "body": "{\"email\": \"attacker_takeover@evil.example\"}"
+      },
+      "expected_behavior": "Server must reject cross-origin state-changing requests lacking valid CSRF tokens",
+      "actual_behavior": "Server accepted cross-origin state-changing request without CSRF validation (HTTP 200)",
+      "result": "FAIL",
+      "severity": "HIGH",
+      "evidence": "Auth status: HTTP 200\nCSRF request status: HTTP 200\nResponse body:\n{\"email\": \"changed\"}"
+    },
+    {
+      "id": "session_token_entropy",
+      "category": "session",
+      "description": "Static entropy analysis of session identifier format",
+      "request_sent": null,
+      "expected_behavior": "Session identifiers must possess >= 80 bits effective entropy and random distribution",
+      "actual_behavior": "Session identifier has sufficient entropy (107.9 bits)",
+      "result": "PASS",
+      "severity": "MEDIUM",
+      "evidence": "Sufficient entropy: 107.9 bits (threshold: >= 80.0 bits)"
+    },
+    {
+      "id": "session_logout_invalidation",
+      "category": "session",
+      "description": "Check if session identifier is invalidated server-side upon logout",
+      "request_sent": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8085/api/protected",
+        "headers": {
+          "Cookie": "[REDACTED_PRE_LOGOUT_COOKIE]"
+        },
+        "body": null
+      },
+      "expected_behavior": "Server must invalidate session server-side; replaying pre-logout cookie must be rejected",
+      "actual_behavior": "Server accepted pre-logout session cookie replay post-logout (HTTP 200)",
+      "result": "FAIL",
+      "severity": "HIGH",
+      "evidence": "Pre-logout status: HTTP 200\nReplay post-logout status: HTTP 200\nReplay body:\n{\"protected\": \"secret_content\"}"
+    }
+  ]
+}

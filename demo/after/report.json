@@ -1,0 +1,13 @@
+{
+  "run_id": "8514732b-de11-4a2e-9039-3da320789448",
+  "target": "http://127.0.0.1:8085",
+  "git_ref": "3bf3e19",
+  "timestamp": "2026-08-20T14:24:49Z",
+  "summary": {
+    "total_probes": 14,
+    "passed": 14,
+    "failed": 0,
+    "errors": 0
+  },
+  "findings": []
+}

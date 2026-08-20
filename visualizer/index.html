@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IFF Sentinel — Authentication Flow Security Visualizer</title>
+  <style>
+    :root {
+      --bg-primary: #0b0f17;
+      --bg-secondary: #131a27;
+      --bg-card: #1a2333;
+      --bg-card-hover: #222d42;
+      --border-color: #2a374d;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --pass: #10b981;
+      --pass-bg: rgba(16, 185, 129, 0.15);
+      --fail: #ef4444;
+      --fail-bg: rgba(239, 68, 68, 0.15);
+      --error: #f59e0b;
+      --error-bg: rgba(245, 158, 11, 0.15);
+      --high-sev: #ef4444;
+      --med-sev: #f59e0b;
+      --low-sev: #3b82f6;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background-color: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .logo-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-icon {
+      width: 32px;
+      height: 32px;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: white;
+    }
+
+    .logo-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    .logo-subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Before / After Toggle Switch */
+    .toggle-container {
+      display: flex;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .toggle-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .toggle-btn.active.before-btn {
+      background-color: var(--fail);
+      color: white;
+    }
+
+    .toggle-btn.active.after-btn {
+      background-color: var(--pass);
+      color: white;
+    }
+
+    .file-input-btn {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .file-input-btn:hover {
+      background-color: var(--bg-card-hover);
+      color: var(--text-primary);
+    }
+
+    /* Summary Bar */
+    .summary-bar {
+      background-color: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .meta-tags {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .meta-tag {
+      background: var(--bg-card);
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border-color);
+      font-family: monospace;
+    }
+
+    .stat-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .stat-pill.total { background: var(--bg-card); color: var(--text-primary); }
+    .stat-pill.pass { background: var(--pass-bg); color: var(--pass); border: 1px solid var(--pass); }
+    .stat-pill.fail { background: var(--fail-bg); color: var(--fail); border: 1px solid var(--fail); }
+    .stat-pill.error { background: var(--error-bg); color: var(--error); border: 1px solid var(--error); }
+
+    /* Category Tabs */
+    .tabs-bar {
+      background: var(--bg-primary);
+      border-bottom: 1px solid var(--border-color);
+      padding: 0 24px;
+      display: flex;
+      gap: 8px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab-badge {
+      background: var(--fail);
+      color: white;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 10px;
+    }
+
+    .tab-badge.clean {
+      background: var(--pass);
+    }
+
+    /* Main Content Area */
+    main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .diagram-container {
+      flex: 1;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      overflow-y: auto;
+    }
+
+    .flow-svg {
+      width: 100%;
+      max-width: 900px;
+      height: 380px;
+    }
+
+    /* Node styles in SVG */
+    .svg-node {
+      cursor: pointer;
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+
+    .svg-node:hover {
+      filter: brightness(1.2);
+    }
+
+    .svg-node.selected rect {
+      stroke: #38bdf8 !important;
+      stroke-width: 3px !important;
+    }
+
+    /* Side Panel */
+    .side-panel {
+      width: 440px;
+      background: var(--bg-secondary);
+      border-left: 1px solid var(--border-color);
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .side-panel-header {
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 12px;
+    }
+
+    .side-panel-title {
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .finding-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .finding-card.fail {
+      border-left: 4px solid var(--fail);
+    }
+
+    .finding-card.error {
+      border-left: 4px solid var(--error);
+    }
+
+    .finding-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .finding-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.4;
+    }
+
+    .sev-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+
+    .sev-badge.HIGH { background: var(--fail-bg); color: var(--fail); border: 1px solid var(--fail); }
+    .sev-badge.MEDIUM { background: var(--error-bg); color: var(--error); border: 1px solid var(--error); }
+    .sev-badge.LOW { background: rgba(59, 130, 246, 0.15); color: var(--accent); border: 1px solid var(--accent); }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .explanation-text, .recommendation-text {
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      white-space: pre-line;
+      word-break: break-word;
+    }
+
+    .code-box {
+      background: #090d14;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 10px;
+      overflow-x: auto;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .code-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-family: monospace;
+    }
+
+    pre {
+      font-family: Consolas, Monaco, "Courier New", monospace;
+      font-size: 12px;
+      color: #38bdf8;
+      line-height: 1.4;
+      white-space: pre-wrap;
+    }
+
+    .empty-state {
+      padding: 32px 16px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    .empty-icon {
+      font-size: 32px;
+      margin-bottom: 8px;
+      color: var(--pass);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo-group">
+      <div class="logo-icon">IS</div>
+      <div>
+        <div class="logo-title">IFF Sentinel</div>
+        <div class="logo-subtitle">Automated Authentication Security Visualizer</div>
+      </div>
+    </div>
+
+    <div class="header-controls">
+      <div class="toggle-container">
+        <button id="toggle-before" class="toggle-btn active before-btn" onclick="switchState('before')">Before (Vulnerable)</button>
+        <button id="toggle-after" class="toggle-btn after-btn" onclick="switchState('after')">After (Patched)</button>
+      </div>
+
+      <div class="toggle-container">
+        <button id="view-2d-btn" class="toggle-btn active" onclick="switchViewMode('2d')">2D Flow</button>
+        <button id="view-3d-btn" class="toggle-btn" onclick="switchViewMode('3d')">3D Network</button>
+      </div>
+
+      <button id="voiceover-demo-btn" class="toggle-btn" style="background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; display: flex; align-items: center; gap: 6px; font-weight: 700;" onclick="toggleVoiceoverDemo()">
+        <span id="vo-icon">🎙️</span>
+        <span id="vo-label">Play Demo with Voiceover (3m 58s)</span>
+      </button>
+
+      <button id="record-demo-btn" class="toggle-btn" style="background: linear-gradient(135deg, #ef4444, #dc2626); color: white; display: flex; align-items: center; gap: 6px; font-weight: 700;" onclick="toggleAutoPlayDemo()">
+        <span id="rec-dot" style="width: 8px; height: 8px; background: white; border-radius: 50%; display: inline-block;"></span>
+        <span id="rec-label">▶️ 50s Quick Walkthrough</span>
+      </button>
+
+      <label class="file-input-btn">
+        <span>Upload Report</span>
+        <input type="file" id="file-input" accept=".json" style="display:none" onchange="handleFileUpload(event)">
+      </label>
+    </div>
+  </header>
+
+  <div id="demo-cue-banner" style="display:none; background: linear-gradient(90deg, #1e293b, #0f172a); border-bottom: 2px solid #6366f1; padding: 10px 24px; font-size: 14px; color: #f1f5f9; display: none; justify-content: space-between; align-items: center; z-index: 1000; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">
+    <div style="display: flex; align-items: center; gap: 12px; flex: 1;">
+      <span id="demo-badge" style="background: #6366f1; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700;">VOICEOVER SYNC</span>
+      <span id="demo-cue-text">🎬 <strong>Scene 1</strong>: Problem Statement — AI Auth Blind Spot</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <span id="demo-cue-timer" style="font-family: monospace; background: #0b0f17; padding: 3px 10px; border-radius: 4px; border: 1px solid #334155; color: #38bdf8;">00:00 / 03:58</span>
+      <button onclick="stopAllDemos()" style="background: #ef4444; border: none; color: white; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer;">Stop</button>
+    </div>
+  </div>
+
+  <!-- Slide Overlay for Scenes 1, 2, and 5 -->
+  <div id="slide-overlay" style="display:none; position:fixed; top:110px; left:0; right:0; bottom:0; background:rgba(11, 15, 23, 0.95); backdrop-filter:blur(8px); z-index:900; padding:40px; overflow-y:auto; flex-direction:column; align-items:center; justify-content:center;">
+    <div id="slide-content" style="max-width:900px; width:100%; background:#131a27; border:1px solid #2a374d; border-radius:12px; padding:32px; box-shadow:0 20px 40px rgba(0,0,0,0.6);">
+      <!-- Dynamic slide content injected here -->
+    </div>
+  </div>
+
+  <div class="summary-bar">
+    <div class="meta-tags">
+      <span>Target: <span id="meta-target" class="meta-tag">http://127.0.0.1:8085</span></span>
+      <span>Git Ref: <span id="meta-git" class="meta-tag">3f9a1c4b2d</span></span>
+      <span>Run ID: <span id="meta-run" class="meta-tag">dc1e1b16</span></span>
+    </div>
+
+    <div class="stat-pills">
+      <div class="stat-pill total">Total: <span id="stat-total">14</span></div>
+      <div class="stat-pill pass">Passed: <span id="stat-pass">4</span></div>
+      <div class="stat-pill fail">Failed: <span id="stat-fail">10</span></div>
+      <div class="stat-pill error">Errors: <span id="stat-error">0</span></div>
+    </div>
+  </div>
+
+  <div class="tabs-bar">
+    <button class="tab-btn active" onclick="switchTab('oauth')">
+      OAuth 2.0 / OIDC Flow
+      <span id="badge-oauth" class="tab-badge">6 FAIL</span>
+    </button>
+    <button class="tab-btn" onclick="switchTab('api_key')">
+      API Key Lifecycle
+      <span id="badge-api" class="tab-badge">2 FAIL</span>
+    </button>
+    <button class="tab-btn" onclick="switchTab('session')">
+      Session Security
+      <span id="badge-session" class="tab-badge">2 FAIL</span>
+    </button>
+  </div>
+
+  <main>
+    <div class="diagram-container">
+      <svg id="flow-canvas" class="flow-svg" viewBox="0 0 880 340">
+        <!-- Dynamic Flow SVG will be injected here -->
+      </svg>
+
+      <div id="container-3d" style="display:none; width:100%; height:100%; min-height:480px; position:relative;">
+        <canvas id="canvas-3d" style="width:100%; height:100%; display:block; border-radius:8px; cursor:grab;"></canvas>
+        <div class="control-hint" style="position:absolute; bottom:12px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.85); padding:6px 14px; border-radius:20px; font-size:12px; color:#94a3b8; border:1px solid #334155; pointer-events:none; white-space:nowrap;">
+          <span><strong>Left-Click Drag</strong>: Orbit</span> &bull; 
+          <span><strong>Scroll</strong>: Zoom</span> &bull; 
+          <span><strong>Right-Click Drag</strong>: Pan</span> &bull; 
+          <span><strong>Click Node</strong>: Inspect</span>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side-panel">
+      <div class="side-panel-header">
+        <div class="side-panel-title">
+          <span id="panel-stage-name">Stage Findings</span>
+        </div>
+      </div>
+      <div id="findings-container">
+        <!-- Findings cards will be injected here -->
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // Embedded Before/After Datasets from real repository (jarvis-ai-system)
+    let demoData = {
+      before: {
+        run_id: "d4142140-8ae6-456a-af3f-19d583cbdd53",
+        target: "http://127.0.0.1:8085",
+        git_ref: "5d0f265",
+        timestamp: "2026-08-20T13:51:53Z",
+        summary: { total_probes: 14, passed: 4, failed: 10, errors: 0 },
+        findings: [
+          {
+            probe_id: "oauth_state_replay",
+            severity: "HIGH",
+            title: "OAuth Callback Replayed",
+            explanation: "The server accepted a replayed OAuth callback, which could be exploited by an attacker to gain unauthorized access by using a valid authorization code multiple times.",
+            recommendation: "Implement a mechanism to verify the 'state' parameter against a Redis session cache before issuing session tokens. This will prevent callback replay attacks.",
+            generated_by: "qwen2.5-coder-7b-instruct",
+            affected_code: {
+              file: "jarvis_auth.py",
+              line_range: [45, 56],
+              snippet: "def oauth_callback(query_params: dict) -> tuple[int, dict, bytes]:\n    state = query_params.get('state', [''])[0]\n    code = query_params.get('code', [''])[0]\n    # Issue: state parameter is not verified against Redis session cache\n    # before issuing session tokens; allows callback replay\n    headers = {'Content-Type': 'application/json', 'Referrer-Policy': 'unsafe-url'}\n    return 200, headers, b'{\"status\": \"callback_accepted\"}'"
+            }
+          },
+          {
+            probe_id: "oauth_pkce_stripping",
+            severity: "HIGH",
+            title: "PKCE Bypass in Token Exchange",
+            explanation: "The token exchange endpoint allows the omission or mismatch of the code_verifier, which is a critical security measure for preventing authorization code replay attacks. This allows attackers to bypass PKCE and obtain access tokens without proper verification.",
+            recommendation: "Ensure that the token exchange endpoint strictly enforces the presence and correctness of the code_verifier. Modify the code to reject requests where code_verifier is omitted or mismatched.",
+            generated_by: "qwen2.5-coder-7b-instruct",
+            affected_code: {
+              file: "jarvis_auth.py",
+              line_range: [59, 74],
+              snippet: "def token_exchange(body_params: dict) -> tuple[int, dict, bytes]:\n    grant_type = body_params.get('grant_type', [''])[0]\n    code = body_params.get('code', [''])[0]\n    code_verifier = body_params.get('code_verifier', [None])[0]\n    # Issue: code_verifier is optional; token exchange succeeds without PKCE verification\n    if grant_type == 'authorization_code':\n        return 200, {'Content-Type': 'application/json'}, b'{\"access_token\": \"jarvis_at_123\"}'"
+            }
+          },
+          {
+            probe_id: "oauth_redirect_uri_manipulation",
+            severity: "HIGH",
+            title: "OAuth Redirect URI Manipulation",
+            explanation: "The authorization server accepts unregistered redirect URIs, allowing attackers to redirect users to malicious sites and potentially steal authentication codes.",
+            recommendation: "Implement strict validation of the redirect URI to ensure it matches a pre-registered list of allowed URIs. Avoid using loose string matching that could be exploited by attackers.",
+            generated_by: "qwen2.5-coder-7b-instruct",
+            affected_code: {
+              file: "jarvis_auth.py",
+              line_range: [32, 42],
+              snippet: "def oauth_authorize(query_params: dict) -> tuple[int, dict, bytes]:\n    redirect_uri = query_params.get('redirect_uri', [''])[0]\n    state = query_params.get('state', [''])[0]\n    # Issue: redirect_uri uses loose matching allowing external attacker destinations\n    if 'attacker' in redirect_uri or 'unregistered' in redirect_uri:\n        return 302, {'Location': f'{redirect_uri}?code=auth_code_unreg&state={state}'}, b''"
+            }
+          },
+          {
+            probe_id: "oauth_token_leakage_referrer",
+            severity: "MEDIUM",
+            title: "OAuth Token Leakage via Referrer Header",
+            explanation: "The OAuth token is leaked to a third-party resource via the Referer header, which is set to 'unsafe-url'. This policy allows the Referer header to be sent to any site, potentially exposing the token to malicious parties.",
+            recommendation: "Change the Referrer-Policy to a more restrictive value such as 'no-referrer' or 'same-origin' to prevent the Referer header from being sent to third-party resources.",
+            generated_by: "qwen2.5-coder-7b-instruct",
+            affected_code: {
+              file: "jarvis_auth.py",
+              line_range: [45, 56],
+              snippet: "headers = {\n    'Content-Type': 'application/json',\n    'Referrer-Policy': 'unsafe-url'  # Issue: Permissive referrer policy leaks auth tokens to third parties\n}\nreturn 200, headers, b'{\"status\": \"callback_accepted\"}'"
+            }
+          },
+          {
+            probe_id: "oauth_refresh_token_reuse",
+            severity: "HIGH",
+            title: "Stale Refresh Token Reuse",
+            explanation: "The server allows the reuse of stale rotated refresh tokens, which can be exploited by an attacker to obtain new access tokens without invalidating the old ones.",
+            recommendation: "Revise the code to check if the refresh token has been rotated before issuing a new access token. If the token has been rotated, reject the request.",
+            generated_by: "qwen2.5-coder-7b-instruct",
+            affected_code: {
+              file: "jarvis_auth.py",
+              line_range: [69, 74],
+              snippet: "elif grant_type == 'refresh_token':\n    refresh_token = body_params.get('refresh_token', [''])[0]\n    # Issue: Stale rotated refresh tokens remain valid without family revocation\n    return 200, {'Content-Type': 'application/json'}, b'{\"access_token\": \"jarvis_at_new_456\"}'"
+            }
+          },
+          {
+            probe_id: "oauth_id_token_validation",
+            severity: "HIGH",
+            title: "Missing Cryptographic Signature Check in ID Token Validation",
+            explanation: "The server accepts tampered ID tokens because it lacks a cryptographic signature check. This allows attackers to create and use fake tokens, potentially gaining unauthorized access to the system.",
+            recommendation: "Implement a cryptographic signature check to validate the ID token. Ensure that the token is signed using a secure algorithm (e.g., RS256) and that the server verifies the signature using the correct public key.",
+            generated_by: "qwen2.5-coder-7b-instruct",
+            affected_code: {
+              file: "jarvis_auth.py",
+              line_range: [77, 81],
+              snippet: "def validate_id_token(body_params: dict) -> tuple[int, dict, bytes]:\n    id_token = body_params.get('id_token', [''])[0]\n    # Issue: Missing cryptographic signature check, accepts tampered/unsigned JWTs\n    return 200, {'Content-Type': 'application/json'}, b'{\"valid\": true}'"
+            }
+          },
+          {
+            probe_id: "api_key_scope_escalation",
+            severity: "HIGH",
+            title: "Read-Only API Key Escalation",
+            explanation: "The server permitted a write operation using a read-only API key, which is a security vulnerability. An attacker could exploit this to perform unintended write operations, leading to data corruption or unauthorized changes.",
+            recommendation: "Modify the `verify_api_key_scope` function to check both the existence and the required scope permissions of the API key. Specifically, ensure that the function returns `False` if the key does not have the required write permissions.",
+            generated_by: "qwen2.5-coder-7b-instruct",
+            affected_code: {
+              file: "jarvis_auth.py",
+              line_range: [88, 95],
+              snippet: "def verify_api_key_scope(key: str, required_scope: str) -> bool:\n    key_record = API_KEYS.get(key)\n    if not key_record:\n        return False\n    # Issue: Only checks key existence, ignoring required scope permissions\n    return True"
+            }
+          },
+          {
+            probe_id: "api_key_rate_limiting",
+            severity: "MEDIUM",
+            title: "Missing Rate Limiting Headers",
+            explanation: "The server is not implementing rate limiting headers (X-RateLimit-Limit and Retry-After) in the response, allowing rapid request bursts without throttling. This makes it easy for attackers to perform denial-of-service (DoS) attacks by overwhelming the server with requests.",
+            recommendation: "Add the missing rate limiting headers to the response in the `api_read_handler` function. Specifically, set the `X-RateLimit-Limit` header to the maximum number of requests allowed in a given time period and the `Retry-After` header to the number of seconds before the client can retry the request.",
+            generated_by: "qwen2.5-coder-7b-instruct",
+            affected_code: {
+              file: "jarvis_auth.py",
+              line_range: [105, 109],
+              snippet: "def api_read_handler(headers: dict) -> tuple[int, dict, bytes]:\n    # Issue: Missing burst rate limiting headers (X-RateLimit-Limit, Retry-After)\n    return 200, {'Content-Type': 'application/json'}, b'{\"data\": \"jarvis_telemetry_status\"}'"
+            }
+          },
+          {
+            probe_id: "session_csrf_missing",
+            severity: "HIGH",
+            title: "CSRF Token Missing in State-Changing Request",
+            explanation: "The server accepted a cross-origin state-changing request without a valid CSRF token, allowing an attacker to perform actions on behalf of the user.",
+            recommendation: "Implement CSRF protection by including a CSRF token in the request headers and validating it on the server side.",
+            generated_by: "qwen2.5-coder-7b-instruct",
+            affected_code: {
+              file: "jarvis_auth.py",
+              line_range: [124, 128],
+              snippet: "def session_update_action(headers: dict, body_params: dict) -> tuple[int, dict, bytes]:\n    # Issue: Accepts mutating requests from external untrusted origins without CSRF token\n    return 200, {'Content-Type': 'application/json'}, b'{\"status\": \"system_config_updated\"}'"
+            }
+          },
+          {
+            probe_id: "session_logout_invalidation",
+            severity: "HIGH",
+            title: "Session Logout Invalidation Failure",
+            explanation: "The server failed to invalidate the session ID server-side upon logout, allowing the pre-logout session cookie to be replayed post-logout. This can be exploited by an attacker to access protected resources after the user has logged out.",
+            recommendation: "Modify the `session_logout` function to properly invalidate the session ID in the server's session store, not just the client-side cookie. Ensure that the server checks for the validity of the session ID before processing any requests.",
+            generated_by: "qwen2.5-coder-7b-instruct",
+            affected_code: {
+              file: "jarvis_auth.py",
+              line_range: [139, 146],
+              snippet: "def session_logout(headers: dict) -> tuple[int, dict, bytes]:\n    # Issue: Only deletes cookie client-side without invalidating session ID in server session store\n    headers_out = {'Set-Cookie': 'session=deleted; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT'}\n    return 200, headers_out, b'{\"status\": \"logged_out\"}'"
+            }
+          }
+        ]
+      },
+      after: {
+        run_id: "8e294896-326b-4292-a01d-45949e498660",
+        target: "http://127.0.0.1:8085",
+        git_ref: "3bf3e19",
+        timestamp: "2026-08-20T13:52:07Z",
+        summary: { total_probes: 14, passed: 14, failed: 0, errors: 0 },
+        findings: []
+      }
+    };
+
+    let currentReport = demoData.before;
+    let currentCategory = "oauth";
+    let selectedStage = null;
+
+    const CATEGORY_FLOWS = {
+      oauth: [
+        { id: "stage_auth", name: "1. Authorize", probes: ["oauth_redirect_uri_manipulation"] },
+        { id: "stage_callback", name: "2. Callback", probes: ["oauth_state_replay", "oauth_token_leakage_referrer"] },
+        { id: "stage_token", name: "3. Token Exchange", probes: ["oauth_pkce_stripping", "oauth_refresh_token_reuse"] },
+        { id: "stage_id_token", name: "4. ID Token / API", probes: ["oauth_id_token_validation"] }
+      ],
+      api_key: [
+        { id: "stage_key_auth", name: "1. Key Auth", probes: ["api_key_entropy_check"] },
+        { id: "stage_scope", name: "2. Scope Control", probes: ["api_key_scope_escalation"] },
+        { id: "stage_rate_limit", name: "3. Rate Limiter", probes: ["api_key_rate_limiting"] },
+        { id: "stage_error", name: "4. Error Shield", probes: ["api_key_error_leakage"] }
+      ],
+      session: [
+        { id: "stage_login", name: "1. Login & Entropy", probes: ["session_fixation", "session_token_entropy"] },
+        { id: "stage_csrf", name: "2. CSRF Guard", probes: ["session_csrf_missing"] },
+        { id: "stage_logout", name: "3. Logout Revocation", probes: ["session_logout_invalidation"] }
+      ]
+    };
+
+    function renderSummary() {
+      document.getElementById("meta-target").textContent = currentReport.target || "N/A";
+      document.getElementById("meta-git").textContent = currentReport.git_ref || "N/A";
+      document.getElementById("meta-run").textContent = (currentReport.run_id || "").substring(0, 8);
+
+      document.getElementById("stat-total").textContent = currentReport.summary.total_probes;
+      document.getElementById("stat-pass").textContent = currentReport.summary.passed;
+      document.getElementById("stat-fail").textContent = currentReport.summary.failed;
+      document.getElementById("stat-error").textContent = currentReport.summary.errors;
+
+      // Update tab badges
+      ["oauth", "api_key", "session"].forEach(cat => {
+        let badge = document.getElementById(`badge-${cat === 'api_key' ? 'api' : cat}`);
+        let stages = CATEGORY_FLOWS[cat];
+        let catProbes = stages.flatMap(s => s.probes);
+        let fails = currentReport.findings.filter(f => catProbes.includes(f.probe_id)).length;
+
+        if (fails > 0) {
+          badge.textContent = `${fails} FAIL`;
+          badge.className = "tab-badge";
+        } else {
+          badge.textContent = "PASS";
+          badge.className = "tab-badge clean";
+        }
+      });
+    }
+
+    function renderDiagram() {
+      const svg = document.getElementById("flow-canvas");
+      svg.innerHTML = "";
+
+      const stages = CATEGORY_FLOWS[currentCategory];
+      const count = stages.length;
+      const nodeWidth = 160;
+      const nodeHeight = 80;
+      const gap = (840 - (count * nodeWidth)) / (count - 1);
+      const y = 120;
+
+      // Render connecting arrows first
+      for (let i = 0; i < count - 1; i++) {
+        let x1 = 40 + (i * (nodeWidth + gap)) + nodeWidth;
+        let x2 = x1 + gap;
+        let arrow = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        arrow.innerHTML = `
+          <line x1="${x1}" y1="${y + nodeHeight/2}" x2="${x2}" y2="${y + nodeHeight/2}" stroke="#334155" stroke-width="3" stroke-dasharray="6,4" />
+          <polygon points="${x2},${y + nodeHeight/2} ${x2 - 8},${y + nodeHeight/2 - 5} ${x2 - 8},${y + nodeHeight/2 + 5}" fill="#64748b" />
+        `;
+        svg.appendChild(arrow);
+      }
+
+      // Render Stage Nodes
+      stages.forEach((stage, idx) => {
+        let x = 40 + (idx * (nodeWidth + gap));
+        let stageFindings = currentReport.findings.filter(f => stage.probes.includes(f.probe_id));
+        let hasFail = stageFindings.length > 0;
+        let statusColor = hasFail ? "var(--fail)" : "var(--pass)";
+        let statusBg = hasFail ? "rgba(239, 68, 68, 0.12)" : "rgba(16, 185, 129, 0.12)";
+        let statusText = hasFail ? `${stageFindings.length} Finding(s)` : "Verified Secure";
+        let isSelected = selectedStage && selectedStage.id === stage.id;
+
+        let g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("class", `svg-node ${isSelected ? 'selected' : ''}`);
+        g.onclick = () => selectStage(stage);
+
+        g.innerHTML = `
+          <rect x="${x}" y="${y}" width="${nodeWidth}" height="${nodeHeight}" rx="10" fill="${statusBg}" stroke="${statusColor}" stroke-width="2" />
+          <text x="${x + nodeWidth/2}" y="${y + 32}" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="700">${stage.name}</text>
+          <text x="${x + nodeWidth/2}" y="${y + 56}" text-anchor="middle" fill="${statusColor}" font-size="12" font-weight="600">${statusText}</text>
+        `;
+        svg.appendChild(g);
+      });
+
+      // Default select first stage if none selected
+      if (!selectedStage || !stages.some(s => s.id === selectedStage.id)) {
+        selectStage(stages[0]);
+      }
+    }
+
+    function selectStage(stageOrId) {
+      let stage = stageOrId;
+      if (typeof stageOrId === 'string') {
+        for (let cat in CATEGORY_FLOWS) {
+          let found = CATEGORY_FLOWS[cat].find(s => s.id === stageOrId || s.id.includes(stageOrId) || stageOrId.includes(s.id.replace("stage_", "")));
+          if (found) {
+            stage = found;
+            if (currentCategory !== cat) {
+              currentCategory = cat;
+              ["oauth", "api_key", "session"].forEach(c => {
+                document.getElementById(`tab-${c === 'api_key' ? 'api' : c}`).className = `tab-btn ${c === cat ? 'active' : ''}`;
+              });
+              renderDiagram();
+            }
+            break;
+          }
+        }
+      }
+
+      if (!stage || !stage.name) return;
+      selectedStage = stage;
+
+      const titleEl = document.getElementById("panel-stage-name");
+      if (titleEl) titleEl.textContent = stage.name;
+
+      const container = document.getElementById("findings-container");
+      if (!container) return;
+      container.innerHTML = "";
+
+      const stageFindings = currentReport.findings.filter(f => stage.probes && stage.probes.includes(f.probe_id));
+
+      if (stageFindings.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">✓</div>
+            <div style="font-weight: 600; color: var(--pass);">All Probes Passed</div>
+            <div style="font-size: 12px; margin-top: 4px;">No vulnerabilities detected for this stage.</div>
+          </div>
+        `;
+      } else {
+        stageFindings.forEach(f => {
+          let card = document.createElement("div");
+          card.className = `finding-card ${f.severity.toLowerCase()}`;
+
+          let codeHtml = "";
+          if (f.affected_code) {
+            codeHtml = `
+              <div>
+                <div class="section-label">Affected Code (${escapeHtml(f.affected_code.file)})</div>
+                <div class="code-box">
+                  <div class="code-header">
+                    <span>${escapeHtml(f.affected_code.file)}</span>
+                    <span>Lines ${f.affected_code.line_range[0]}–${f.affected_code.line_range[1]}</span>
+                  </div>
+                  <pre><code>${escapeHtml(f.affected_code.snippet)}</code></pre>
+                </div>
+              </div>
+            `;
+          }
+
+          card.innerHTML = `
+            <div class="finding-card-header">
+              <div class="finding-title">${escapeHtml(f.title)}</div>
+              <span class="sev-badge ${f.severity}">${f.severity}</span>
+            </div>
+            <div>
+              <div class="section-label">Exploitability Analysis</div>
+              <div class="explanation-text">${escapeHtml(f.explanation)}</div>
+            </div>
+            <div>
+              <div class="section-label">Remediation Recommendation</div>
+              <div class="recommendation-text">${escapeHtml(f.recommendation)}</div>
+            </div>
+            ${codeHtml}
+          `;
+          container.appendChild(card);
+        });
+      }
+
+      // Re-render diagram to update selection box
+      document.querySelectorAll(".svg-node").forEach((node, idx) => {
+        let s = CATEGORY_FLOWS[currentCategory][idx];
+        if (s && s.id === stage.id) {
+          node.classList.add("selected");
+        } else {
+          node.classList.remove("selected");
+        }
+      });
+    }
+
+    function switchState(state) {
+      document.getElementById("toggle-before").className = `toggle-btn ${state === 'before' ? 'active before-btn' : ''}`;
+      document.getElementById("toggle-after").className = `toggle-btn ${state === 'after' ? 'active after-btn' : ''}`;
+      currentReport = demoData[state];
+      renderSummary();
+      renderDiagram();
+      if (selectedStage) selectStage(selectedStage);
+    }
+
+    // ==========================================
+    // 3D SPATIAL NETWORK VIEW (DECLARED ADDITION)
+    // Zero-dependency native perspective canvas engine
+    // ==========================================
+    let currentViewMode = "2d";
+    let is3DRunning = false;
+    let anim3DFrameId = null;
+
+    const camera3D = {
+      rotX: 0.3,
+      rotY: -0.25,
+      dist: 500,
+      panX: 0,
+      panY: 0,
+      targetRotX: 0.3,
+      targetRotY: -0.25,
+      targetDist: 500,
+      targetPanX: 0,
+      targetPanY: 0
+    };
+
+    let nodes3D = [];
+    let hoveredNode3D = null;
+    let particlePulseTime = 0;
+
+    function init3DNodes() {
+      nodes3D = [];
+      const clusters = {
+        oauth: { cx: -180, cy: 0, cz: -20, label: "OAuth 2.0 / OIDC" },
+        api_key: { cx: 20, cy: 0, cz: 20, label: "API Key Lifecycle" },
+        session: { cx: 200, cy: 0, cz: -10, label: "Session Security" }
+      };
+
+      Object.keys(CATEGORY_FLOWS).forEach(cat => {
+        const stages = CATEGORY_FLOWS[cat];
+        const cluster = clusters[cat];
+        const step = 85;
+
+        stages.forEach((stage, idx) => {
+          let x = cluster.cx + (idx * step) - ((stages.length - 1) * step / 2);
+          let y = cluster.cy + Math.sin(idx * 1.5) * 35;
+          let z = cluster.cz + Math.cos(idx * 1.8) * 45;
+
+          nodes3D.push({
+            id: stage.id,
+            category: cat,
+            stage: stage,
+            x: x,
+            y: y,
+            z: z,
+            radius: 18,
+            baseRadius: 18
+          });
+        });
+      });
+    }
+
+    function switchViewMode(mode) {
+      currentViewMode = mode;
+      document.getElementById("view-2d-btn").className = `toggle-btn ${mode === '2d' ? 'active' : ''}`;
+      document.getElementById("view-3d-btn").className = `toggle-btn ${mode === '3d' ? 'active' : ''}`;
+
+      const svg2D = document.getElementById("flow-canvas");
+      const container3D = document.getElementById("container-3d");
+
+      if (mode === "2d") {
+        svg2D.style.display = "block";
+        container3D.style.display = "none";
+        is3DRunning = false;
+        if (anim3DFrameId) cancelAnimationFrame(anim3DFrameId);
+        renderDiagram();
+      } else {
+        svg2D.style.display = "none";
+        container3D.style.display = "block";
+        start3DLoop();
+      }
+    }
+
+    function start3DLoop() {
+      const canvas = document.getElementById("canvas-3d");
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        console.warn("Canvas 2D context unavailable, falling back to 2D view.");
+        switchViewMode("2d");
+        return;
+      }
+
+      init3DNodes();
+      setup3DInteractions(canvas);
+      is3DRunning = true;
+
+      function resize() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        if (canvas.width !== rect.width || canvas.height !== rect.height) {
+          canvas.width = rect.width;
+          canvas.height = rect.height;
+        }
+      }
+
+      function render3D() {
+        if (!is3DRunning) return;
+        resize();
+
+        // Smooth camera lerp
+        camera3D.rotX += (camera3D.targetRotX - camera3D.rotX) * 0.1;
+        camera3D.rotY += (camera3D.targetRotY - camera3D.rotY) * 0.1;
+        camera3D.dist += (camera3D.targetDist - camera3D.dist) * 0.1;
+        camera3D.panX += (camera3D.targetPanX - camera3D.panX) * 0.1;
+        camera3D.panY += (camera3D.targetPanY - camera3D.panY) * 0.1;
+        particlePulseTime += 0.02;
+
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        // Draw atmospheric spatial background
+        let bgGrad = ctx.createRadialGradient(w/2, h/2, 50, w/2, h/2, Math.max(w, h)/1.2);
+        bgGrad.addColorStop(0, "#131e33");
+        bgGrad.addColorStop(1, "#070b12");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Draw subtle 3D floor grid
+        draw3DGrid(ctx, w, h);
+
+        // Project nodes
+        const projectedNodes = nodes3D.map(node => {
+          const p = project3D(node.x, node.y, node.z, w, h);
+          const stageFindings = currentReport.findings.filter(f => node.stage.probes.includes(f.probe_id));
+          const hasFail = stageFindings.length > 0;
+          return {
+            node: node,
+            projX: p.x,
+            projY: p.y,
+            scale: p.scale,
+            depth: p.depth,
+            hasFail: hasFail,
+            findingCount: stageFindings.length,
+            isSelected: selectedStage && selectedStage.id === node.stage.id,
+            isHovered: hoveredNode3D && hoveredNode3D.id === node.id
+          };
+        });
+
+        // Sort back to front (depth order)
+        projectedNodes.sort((a, b) => b.depth - a.depth);
+
+        // Draw 3D connecting filament lines and pulses
+        draw3DConnections(ctx, projectedNodes);
+
+        // Draw 3D nodes
+        projectedNodes.forEach(item => {
+          draw3DNode(ctx, item);
+        });
+
+        anim3DFrameId = requestAnimationFrame(render3D);
+      }
+
+      if (anim3DFrameId) cancelAnimationFrame(anim3DFrameId);
+      anim3DFrameId = requestAnimationFrame(render3D);
+    }
+
+    function project3D(x, y, z, w, h) {
+      // 3D rotation around Y and X axes
+      const cx = x - camera3D.panX;
+      const cy = y - camera3D.panY;
+      const cz = z;
+
+      // Rot Y
+      const cosY = Math.cos(camera3D.rotY);
+      const sinY = Math.sin(camera3D.rotY);
+      const x1 = cx * cosY + cz * sinY;
+      const z1 = -cx * sinY + cz * cosY;
+
+      // Rot X
+      const cosX = Math.cos(camera3D.rotX);
+      const sinX = Math.sin(camera3D.rotX);
+      const y2 = cy * cosX - z1 * sinX;
+      const z2 = cy * sinX + z1 * cosX + camera3D.dist;
+
+      const fov = 600;
+      const scale = Math.max(0.1, fov / Math.max(1, z2));
+      const projX = (w / 2) + (x1 * scale);
+      const projY = (h / 2) + (y2 * scale);
+
+      return { x: projX, y: projY, scale: scale, depth: z2 };
+    }
+
+    function draw3DGrid(ctx, w, h) {
+      ctx.strokeStyle = "rgba(42, 55, 77, 0.25)";
+      ctx.lineWidth = 1;
+      const gridSize = 320;
+      const step = 80;
+      const floorY = 90;
+
+      for (let gx = -gridSize; gx <= gridSize; gx += step) {
+        let p1 = project3D(gx, floorY, -gridSize, w, h);
+        let p2 = project3D(gx, floorY, gridSize, w, h);
+        if (p1.depth > 50 && p2.depth > 50) {
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+      }
+
+      for (let gz = -gridSize; gz <= gridSize; gz += step) {
+        let p1 = project3D(-gridSize, floorY, gz, w, h);
+        let p2 = project3D(gridSize, floorY, gz, w, h);
+        if (p1.depth > 50 && p2.depth > 50) {
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+      }
+    }
+
+    function draw3DConnections(ctx, projectedNodes) {
+      const nodeMap = {};
+      projectedNodes.forEach(p => nodeMap[p.node.id] = p);
+
+      Object.keys(CATEGORY_FLOWS).forEach(cat => {
+        const stages = CATEGORY_FLOWS[cat];
+        for (let i = 0; i < stages.length - 1; i++) {
+          const p1 = nodeMap[stages[i].id];
+          const p2 = nodeMap[stages[i+1].id];
+          if (!p1 || !p2 || p1.depth < 10 || p2.depth < 10) continue;
+
+          // Filament connecting line
+          ctx.strokeStyle = "rgba(71, 85, 105, 0.4)";
+          ctx.lineWidth = Math.max(1, 2.5 * ((p1.scale + p2.scale) / 2));
+          ctx.beginPath();
+          ctx.moveTo(p1.projX, p1.projY);
+          ctx.lineTo(p2.projX, p2.projY);
+          ctx.stroke();
+
+          // Traveling glowing pulse
+          const t = (particlePulseTime + (i * 0.3)) % 1.0;
+          const px = p1.projX + (p2.projX - p1.projX) * t;
+          const py = p1.projY + (p2.projY - p1.projY) * t;
+          const pScale = p1.scale + (p2.scale - p1.scale) * t;
+
+          ctx.fillStyle = p2.hasFail ? "rgba(239, 68, 68, 0.9)" : "rgba(16, 185, 129, 0.9)";
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(2, 3.5 * pScale), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    }
+
+    function draw3DNode(ctx, item) {
+      if (item.depth < 20) return;
+      const r = Math.max(8, item.node.radius * item.scale);
+      const isPass = !item.hasFail;
+
+      // Glow halo
+      const glowColor = isPass ? "rgba(16, 185, 129," : "rgba(239, 68, 68,";
+      let haloGrad = ctx.createRadialGradient(item.projX, item.projY, r * 0.6, item.projX, item.projY, r * 2.2);
+      haloGrad.addColorStop(0, glowColor + " 0.35)");
+      haloGrad.addColorStop(1, glowColor + " 0.0)");
+      ctx.fillStyle = haloGrad;
+      ctx.beginPath();
+      ctx.arc(item.projX, item.projY, r * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Spherical body
+      let sphereGrad = ctx.createRadialGradient(item.projX - r * 0.3, item.projY - r * 0.3, r * 0.1, item.projX, item.projY, r);
+      if (isPass) {
+        sphereGrad.addColorStop(0, "#34d399");
+        sphereGrad.addColorStop(0.7, "#059669");
+        sphereGrad.addColorStop(1, "#064e3b");
+      } else {
+        sphereGrad.addColorStop(0, "#f87171");
+        sphereGrad.addColorStop(0.7, "#dc2626");
+        sphereGrad.addColorStop(1, "#7f1d1d");
+      }
+
+      ctx.fillStyle = sphereGrad;
+      ctx.beginPath();
+      ctx.arc(item.projX, item.projY, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Selected ring
+      if (item.isSelected) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(item.projX, item.projY, r + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Hover ring
+      if (item.isHovered && !item.isSelected) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(item.projX, item.projY, r + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 3D Billboard label text
+      const fontSize = Math.max(10, Math.min(14, 12 * item.scale));
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText(item.node.stage.name, item.projX, item.projY + r + fontSize + 2);
+
+      // Status pill text
+      const statusText = item.hasFail ? `${item.findingCount} FAIL` : "SECURE";
+      ctx.font = `600 ${Math.max(9, fontSize - 2)}px sans-serif`;
+      ctx.fillStyle = isPass ? "#10b981" : "#ef4444";
+      ctx.fillText(statusText, item.projX, item.projY + r + (fontSize * 2) + 2);
+    }
+
+    function setup3DInteractions(canvas) {
+      let isDragging = false;
+      let dragMode = "orbit"; // "orbit" or "pan"
+      let lastMouseX = 0;
+      let lastMouseY = 0;
+
+      canvas.onmousedown = (e) => {
+        isDragging = true;
+        dragMode = (e.button === 2 || e.shiftKey) ? "pan" : "orbit";
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        canvas.style.cursor = "grabbing";
+      };
+
+      window.onmousemove = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        if (isDragging) {
+          const dx = e.clientX - lastMouseX;
+          const dy = e.clientY - lastMouseY;
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+
+          if (dragMode === "orbit") {
+            camera3D.targetRotY += dx * 0.008;
+            camera3D.targetRotX = Math.max(-1.2, Math.min(1.2, camera3D.targetRotX + dy * 0.008));
+          } else {
+            camera3D.targetPanX -= dx * 0.8;
+            camera3D.targetPanY -= dy * 0.8;
+          }
+        } else {
+          // Hover raycasting test
+          let found = null;
+          nodes3D.forEach(node => {
+            const p = project3D(node.x, node.y, node.z, canvas.width, canvas.height);
+            const dist = Math.hypot(p.x - mx, p.y - my);
+            if (dist < node.radius * p.scale + 6) {
+              found = node;
+            }
+          });
+          hoveredNode3D = found;
+          canvas.style.cursor = found ? "pointer" : "grab";
+        }
+      };
+
+      window.onmouseup = () => {
+        isDragging = false;
+        canvas.style.cursor = hoveredNode3D ? "pointer" : "grab";
+      };
+
+      canvas.oncontextmenu = (e) => e.preventDefault();
+
+      canvas.onwheel = (e) => {
+        e.preventDefault();
+        camera3D.targetDist = Math.max(200, Math.min(1100, camera3D.targetDist + (e.deltaY * 0.6)));
+      };
+
+      canvas.onclick = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        let clicked = null;
+        let closestDist = Infinity;
+
+        nodes3D.forEach(node => {
+          const p = project3D(node.x, node.y, node.z, canvas.width, canvas.height);
+          const dist = Math.hypot(p.x - mx, p.y - my);
+          if (dist < (node.radius * p.scale + 10) && dist < closestDist) {
+            closestDist = dist;
+            clicked = node;
+          }
+        });
+
+        if (clicked) {
+          switchTab(clicked.category);
+          selectStage(clicked.stage);
+        }
+      };
+    }
+
+    function switchTab(cat) {
+      currentCategory = cat;
+      document.querySelectorAll(".tab-btn").forEach((btn, idx) => {
+        let key = ["oauth", "api_key", "session"][idx];
+        btn.className = `tab-btn ${key === cat ? 'active' : ''}`;
+      });
+      selectedStage = null;
+      if (currentViewMode === "2d") {
+        renderDiagram();
+      } else {
+        // Camera smooth center on selected category cluster
+        const centers = { oauth: -180, api_key: 20, session: 200 };
+        if (centers[cat] !== undefined) {
+          camera3D.targetPanX = centers[cat];
+        }
+      }
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const report = JSON.parse(e.target.result);
+          currentReport = report;
+          renderSummary();
+          if (currentViewMode === "2d") {
+            renderDiagram();
+          }
+          autoSelectCategoryWithMostFindings();
+        } catch (err) {
+          alert("Invalid JSON report file: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function escapeHtml(text) {
+      if (!text) return "";
+      return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function autoSelectCategoryWithMostFindings() {
+      let counts = { oauth: 0, api_key: 0, session: 0 };
+      ["oauth", "api_key", "session"].forEach(cat => {
+        let stages = CATEGORY_FLOWS[cat];
+        let catProbes = stages.flatMap(s => s.probes);
+        counts[cat] = currentReport.findings.filter(f => catProbes.includes(f.probe_id)).length;
+      });
+
+      let topCat = "oauth";
+      if (counts.api_key > counts.oauth && counts.api_key >= counts.session) {
+        topCat = "api_key";
+      } else if (counts.session > counts.oauth && counts.session > counts.api_key) {
+        topCat = "session";
+      }
+      switchTab(topCat);
+    }
+
+    // ==========================================
+    // SLIDE OVERLAY & PRESENTATION ENGINE
+    // ==========================================
+    const SLIDE_PAGES = {
+      problem: `
+        <div style="text-align:left;">
+          <div style="display:inline-block; background:rgba(239,68,68,0.15); color:#ef4444; border:1px solid #ef4444; padding:4px 12px; border-radius:12px; font-size:12px; font-weight:700; margin-bottom:16px;">THE PROBLEM</div>
+          <h2 style="font-size:32px; color:#f1f5f9; margin-bottom:12px;">When AI Coding Agents Generate Auth, Gaps Ship Silently</h2>
+          <p style="font-size:16px; color:#94a3b8; line-height:1.6; margin-bottom:20px;">AI models produce clean, syntactically valid code that passes unit tests and linters, yet routinely omit stateful security invariants.</p>
+          
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+            <div style="background:#0b0f17; border:1px solid #ef4444; border-radius:8px; padding:14px;">
+              <h4 style="color:#ef4444; font-size:14px; margin-bottom:6px;">⚠️ Missing OAuth State Validation</h4>
+              <p style="font-size:12px; color:#cbd5e1; line-height:1.4;">Authorization callback processes incoming codes without checking pre-auth session nonces $\\rightarrow$ Enables Account Takeover via replay.</p>
+            </div>
+            <div style="background:#0b0f17; border:1px solid #ef4444; border-radius:8px; padding:14px;">
+              <h4 style="color:#ef4444; font-size:14px; margin-bottom:6px;">⚠️ PKCE Code Verifier Stripping</h4>
+              <p style="font-size:12px; color:#cbd5e1; line-height:1.4;">Token endpoint marks <code>code_verifier</code> optional $\\rightarrow$ Bypasses S256 challenge checks on public/mobile clients.</p>
+            </div>
+          </div>
+          
+          <div style="background:#0b0f17; border:1px solid #2a374d; border-radius:8px; padding:12px; font-family:monospace; font-size:12px; color:#38bdf8; margin-bottom:14px;">
+            // Vulnerable Target Code (jarvis_auth.py: line 45-56)<br>
+            def oauth_callback(query_params: dict):<br>
+            &nbsp;&nbsp;&nbsp;&nbsp;state = query_params.get("state", [""])[0]<br>
+            &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#ef4444;"># ISSUE: State parameter is NEVER checked against Redis session cache!</span><br>
+            &nbsp;&nbsp;&nbsp;&nbsp;return 200, {"Referrer-Policy": "unsafe-url"}, b'{"status": "callback_accepted"}'
+          </div>
+
+          <div style="background:rgba(16,185,129,0.1); border-left:4px solid #10b981; padding:10px 14px; border-radius:4px; font-size:12px; color:#a7f3d0;">
+            ⚖️ <strong>Authorial Ownership Attestation:</strong> Demo target is <em>J.A.R.V.I.S. AI System</em>, an original project created and owned by Muhammad Abuzar Qureshi, tested under full authorial authorization with zero third-party code.
+          </div>
+        </div>
+      `,
+      architecture: `
+        <div style="text-align:left;">
+          <div style="display:inline-block; background:rgba(59,130,246,0.15); color:#38bdf8; border:1px solid #38bdf8; padding:4px 12px; border-radius:12px; font-size:12px; font-weight:700; margin-bottom:16px;">ARCHITECTURE</div>
+          <h2 style="font-size:30px; color:#f1f5f9; margin-bottom:12px;">Three-Layer Decoupled Design & Local AI Guarantees</h2>
+          <p style="font-size:15px; color:#94a3b8; line-height:1.5; margin-bottom:20px;">Deterministic adversarial testing paired with zero-telemetry local GPU neural reasoning.</p>
+          
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-bottom:20px;">
+            <div style="background:#0b0f17; border:1px solid #38bdf8; border-radius:8px; padding:14px;">
+              <h4 style="color:#38bdf8; font-size:14px; margin-bottom:6px;">1. Rust Probe Engine</h4>
+              <p style="font-size:12px; color:#94a3b8; line-height:1.4;">14 active HTTP probes across OAuth, API Keys, and Sessions. Memory-safe, panic-isolated.</p>
+            </div>
+            <div style="background:#0b0f17; border:1px solid #8b5cf6; border-radius:8px; padding:14px;">
+              <h4 style="color:#a78bfa; font-size:14px; margin-bottom:6px;">2. Local GPU AI Model</h4>
+              <p style="font-size:12px; color:#94a3b8; line-height:1.4;">Qwen2.5-Coder-7B running on local RTX GPU via llama-server. Zero telemetry, 100% private.</p>
+            </div>
+            <div style="background:#0b0f17; border:1px solid #10b981; border-radius:8px; padding:14px;">
+              <h4 style="color:#10b981; font-size:14px; margin-bottom:6px;">3. Static Visualizer</h4>
+              <p style="font-size:12px; color:#94a3b8; line-height:1.4;">Zero-dependency HTML5/SVG flow visualizer with Before/After verification toggle.</p>
+            </div>
+          </div>
+          
+          <div style="background:rgba(16,185,129,0.1); border-left:4px solid #10b981; padding:10px 16px; border-radius:4px; font-size:13px; color:#10b981;">
+            🔒 <strong>Zero Data Leakage</strong>: All probe results, credentials, and source files are processed strictly offline on <code>127.0.0.1</code>.
+          </div>
+        </div>
+      `,
+      wrap: `
+        <div style="text-align:left;">
+          <div style="display:inline-block; background:rgba(16,185,129,0.15); color:#10b981; border:1px solid #10b981; padding:4px 12px; border-radius:12px; font-size:12px; font-weight:700; margin-bottom:16px;">IMPACT & ROADMAP</div>
+          <h2 style="font-size:32px; color:#f1f5f9; margin-bottom:12px;">Verified Security for the AI Development Era</h2>
+          <p style="font-size:16px; color:#94a3b8; line-height:1.6; margin-bottom:24px;">Transforming auth security triage from hours of manual code tracing into seconds of automated proof.</p>
+          
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:24px;">
+            <div style="background:#0b0f17; border:1px solid #2a374d; border-radius:8px; padding:16px;">
+              <h4 style="color:#38bdf8; font-size:15px; margin-bottom:8px;">🎯 Target Users</h4>
+              <p style="font-size:13px; color:#cbd5e1; line-height:1.4;">Engineering and security teams utilizing AI coding agents who need automated, private security verification.</p>
+            </div>
+            <div style="background:#0b0f17; border:1px solid #2a374d; border-radius:8px; padding:16px;">
+              <h4 style="color:#a78bfa; font-size:15px; margin-bottom:8px;">🚀 Future Roadmap</h4>
+              <p style="font-size:13px; color:#cbd5e1; line-height:1.4;">• GitHub Actions PR Sentinel Bot<br>• SAML 2.0 & WebAuthn / Passkey Lifecycle Probes<br>• In-Process Candle Neural Inference</p>
+            </div>
+          </div>
+          
+          <div style="background:linear-gradient(135deg, rgba(59,130,246,0.2), rgba(139,92,246,0.2)); border:1px solid #3b82f6; border-radius:8px; padding:16px; text-align:center;">
+            <h3 style="font-size:18px; color:#f1f5f9; margin-bottom:4px;">IFF Sentinel</h3>
+            <p style="font-size:14px; color:#93c5fd;">Trust your AI coding agents. Verify with adversarial probes.</p>
+          </div>
+        </div>
+      `
+    };
+
+    function showSlide(slideKey) {
+      const overlay = document.getElementById("slide-overlay");
+      const content = document.getElementById("slide-content");
+      if (overlay && content && SLIDE_PAGES[slideKey]) {
+        content.innerHTML = SLIDE_PAGES[slideKey];
+        overlay.style.display = "flex";
+      }
+    }
+
+    function hideSlide() {
+      const overlay = document.getElementById("slide-overlay");
+      if (overlay) {
+        overlay.style.display = "none";
+      }
+    }
+
+    function setCue(badge, text) {
+      const banner = document.getElementById("demo-cue-banner");
+      const badgeEl = document.getElementById("demo-badge");
+      const cueText = document.getElementById("demo-cue-text");
+      if (banner && cueText) {
+        banner.style.display = "flex";
+        if (badgeEl) badgeEl.innerText = badge;
+        cueText.innerHTML = text;
+      }
+    }
+
+    // ==========================================
+    // SYNCED VOICEOVER DEMO ENGINE WITH INTERNAL AUDIO CAPTURE
+    // ==========================================
+    let demoAudio = null;
+    let audioCtx = null;
+    let isVoiceoverRunning = false;
+    let voiceoverTimelineInterval = null;
+    let voMediaRecorder = null;
+    let voRecordedChunks = [];
+
+    const VOICEOVER_SCHEDULE = [
+      { t: 0,   fn: () => { showSlide('problem'); setCue("SCENE 1", "🎬 <strong>Scene 1 (0:00 - 0:46)</strong>: Problem Statement — The AI Authentication Blind Spot"); } },
+      { t: 46,  fn: () => { showSlide('architecture'); setCue("SCENE 2", "🎬 <strong>Scene 2 (0:46 - 1:56)</strong>: Architecture — 3 Decoupled Layers & Local GPU Privacy"); } },
+      { t: 116, fn: () => { hideSlide(); switchViewMode('2d'); switchState('before'); switchTab('oauth'); selectStage('stage_callback'); setCue("SCENE 3 (OWNERSHIP)", "🎬 <strong>Scene 3 (1:56 - 3:08)</strong>: Live Demo on J.A.R.V.I.S. AI System (Authentic Project by M. Abuzar Qureshi)"); } },
+      { t: 136, fn: () => { selectStage('stage_callback'); setCue("SCENE 3 (FAIL FINDING 1/4)", "🎬 <strong>Scene 3 (FAIL Finding)</strong>: OAuth Callback Replay — Exploit Analysis & Remediation Code"); } },
+      { t: 150, fn: () => { selectStage('stage_token'); setCue("SCENE 3 (FAIL FINDING 2/4)", "🎬 <strong>Scene 3 (FAIL Finding)</strong>: PKCE Verifier Stripping Bypass — Exploit Analysis & Remediation Code"); } },
+      { t: 164, fn: () => { switchTab('api_key'); selectStage('stage_scope'); setCue("SCENE 3 (FAIL FINDING 3/4)", "🎬 <strong>Scene 3 (FAIL Finding)</strong>: Read-Only API Key Scope Escalation — Exploit Analysis & Remediation Code"); } },
+      { t: 174, fn: () => { switchTab('session'); selectStage('stage_logout'); setCue("SCENE 3 (FAIL FINDING 4/4)", "🎬 <strong>Scene 3 (FAIL Finding)</strong>: Session Invalidation Failure on Logout — Exploit Analysis & Remediation Code"); } },
+      { t: 182, fn: () => { switchViewMode('3d'); setCue("SCENE 3 (3D BEFORE)", "🎬 <strong>Scene 3 (3D Topology)</strong>: 3D Network Cluster in Before State — Multi-Vector Attack Surface"); } },
+      { t: 188, fn: () => { switchViewMode('2d'); switchState('after'); switchTab('oauth'); selectStage('stage_callback'); renderDiagram(); setCue("SCENE 4 (2D AFTER)", "🎬 <strong>Scene 4 (3:08 - 3:45)</strong>: Hardened Run — Toggle to After Patched (3bf3e19) $\\rightarrow$ 100% Green!"); } },
+      { t: 202, fn: () => { switchTab('api_key'); selectStage('stage_scope'); setCue("SCENE 4 (2D AFTER)", "🎬 <strong>Scene 4</strong>: Verifying API Key Scopes & Gateway Rate Limiting"); } },
+      { t: 210, fn: () => { switchTab('session'); selectStage('stage_logout'); setCue("SCENE 4 (2D AFTER)", "🎬 <strong>Scene 4</strong>: Verifying Server-Side Session Invalidation on Logout"); } },
+      { t: 218, fn: () => { switchViewMode('3d'); setCue("SCENE 4 (3D AFTER)", "🎬 <strong>Scene 4 (3D Topology)</strong>: 3D Network Cluster in After State — 100% Clean Across All Lifecycles"); } },
+      { t: 225, fn: () => { showSlide('wrap'); setCue("SCENE 5", "🎬 <strong>Scene 5 (3:45 - 4:15)</strong>: Wrap & Roadmap — Automated Verification for AI Dev"); } },
+      { t: 255, fn: () => { stopAllDemos(); setCue("COMPLETE", "✅ <strong>Full Demo Complete</strong>: 4m 15s presentation & recording finished."); } }
+    ];
+
+    async function toggleVoiceoverDemo() {
+      if (isVoiceoverRunning) {
+        stopAllDemos();
+        return;
+      }
+
+      await startVoiceoverDemo();
+    }
+
+    async function startVoiceoverDemo() {
+      stopAllDemos();
+      isVoiceoverRunning = true;
+
+      const voBtn = document.getElementById("voiceover-demo-btn");
+      const voLabel = document.getElementById("vo-label");
+      if (voBtn) voBtn.style.background = "linear-gradient(135deg, #10b981, #059669)";
+      if (voLabel) voLabel.innerText = "⏹️ Stop Recording & Demo";
+
+      // 1. Initialize Audio Element
+      if (!demoAudio) {
+        demoAudio = new Audio("audio/demo_narration_full_master.wav");
+      }
+      demoAudio.volume = 1.0;
+      demoAudio.muted = false;
+
+      // 2. Set up Web Audio API to route internal digital audio directly to recorder (NO MIC NOISE)
+      let pureSystemAudioTrack = null;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume();
+        }
+      } catch (audioErr) {
+        console.warn("WebAudio context setup:", audioErr);
+      }
+
+      // 3. Prompt screen recording immediately
+      if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
+        try {
+          const videoStream = await navigator.mediaDevices.getDisplayMedia({
+            video: { cursor: "always" },
+            audio: false // Explicitly disable mic capture to prevent background noise
+          });
+
+          voRecordedChunks = [];
+          const tracks = [...videoStream.getVideoTracks()];
+
+          // Try routing WebAudio stream for pure recording
+          try {
+            if (audioCtx && !audioCtx._sourceCreated) {
+              const source = audioCtx.createMediaElementSource(demoAudio);
+              const dest = audioCtx.createMediaStreamDestination();
+              source.connect(dest);
+              source.connect(audioCtx.destination);
+              audioCtx._sourceCreated = true;
+              pureSystemAudioTrack = dest.stream.getAudioTracks()[0];
+            }
+          } catch (e) {
+            console.warn("createMediaElementSource skipped, falling back to direct speaker output:", e);
+          }
+
+          if (pureSystemAudioTrack) {
+            tracks.push(pureSystemAudioTrack);
+          }
+
+          const combinedStream = new MediaStream(tracks);
+          voMediaRecorder = new MediaRecorder(combinedStream, {
+            mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm'
+          });
+
+          voMediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) voRecordedChunks.push(e.data);
+          };
+
+          voMediaRecorder.onstop = () => {
+            const blob = new Blob(voRecordedChunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = url;
+            a.download = 'iff_sentinel_full_demo_with_voiceover.webm';
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => {
+              document.body.removeChild(a);
+              window.URL.revokeObjectURL(url);
+            }, 200);
+          };
+
+          voMediaRecorder.start(500);
+          console.log("Screen recording started with internal digital audio stream (No microphone noise).");
+        } catch (screenErr) {
+          console.warn("Screen recording permission dismissed; continuing playback without recording:", screenErr);
+        }
+      }
+
+      // 4. Start timeline and audio playback
+      let scheduleIndex = 0;
+      VOICEOVER_SCHEDULE[0].fn();
+
+      demoAudio.currentTime = 0;
+      demoAudio.volume = 1.0;
+      demoAudio.muted = false;
+
+      // Play audio and handle fallback to SpeechSynthesis if needed
+      demoAudio.play().then(() => {
+        console.log("Master narration audio WAV playback successfully started.");
+      }).catch(err => {
+        console.warn("WAV Audio playback failed, using Web Speech API fallback:", err);
+        // Fallback to built-in browser speech synthesis
+        speakSceneText(0);
+      });
+
+      let startTime = Date.now();
+
+      voiceoverTimelineInterval = setInterval(() => {
+        let currentTime = demoAudio && !demoAudio.paused && demoAudio.currentTime > 0 ? demoAudio.currentTime : (Date.now() - startTime) / 1000;
+
+        const timerEl = document.getElementById("demo-cue-timer");
+        if (timerEl) {
+          let mins = Math.floor(currentTime / 60).toString().padStart(2, '0');
+          let secs = Math.floor(currentTime % 60).toString().padStart(2, '0');
+          timerEl.innerText = `${mins}:${secs} / 04:15`;
+        }
+
+        // Trigger scheduled visualizer actions
+        if (scheduleIndex + 1 < VOICEOVER_SCHEDULE.length) {
+          if (currentTime >= VOICEOVER_SCHEDULE[scheduleIndex + 1].t) {
+            scheduleIndex++;
+            VOICEOVER_SCHEDULE[scheduleIndex].fn();
+          }
+        }
+      }, 250);
+
+      demoAudio.onended = () => {
+        stopAllDemos();
+        showSlide('wrap');
+        setCue("COMPLETE", "✅ <strong>Full Demo Complete</strong>: 4m 15s presentation & video auto-downloaded!");
+      };
+    }
+
+    const SCENE_SPOKEN_TEXTS = [
+      "AI coding agents are revolutionizing software development. They write fast, syntactically clean code that passes unit tests and linters without breaking a sweat. But when it comes to authentication, AI models routinely suffer from a critical blind spot: they omit subtle, stateful security invariants. Missing OAuth state checks, optional PKCE verifiers, stale refresh tokens that never expire, and session cookies that survive logout. These are not syntax errors. They are silent logic flaws that ship straight to production until an attacker takes over an account. This is why we built IFF Sentinel: Identify Friend or Foe for your authentication flows.",
+      "Instead of statically guessing from code syntax like traditional AST scanners, IFF Sentinel takes an active, adversarial approach. Our architecture has three decoupled layers. First, a deterministic Rust Probe Engine. It fires a battery of 14 adversarial HTTP requests across three core lifecycles: OAuth 2.0 and OIDC, API Key permissions, and Session state machines. Second, our Offline AI Analysis Layer running Qwen 2.5 Coder 7B locally on GPU via llama-server. Zero credentials, tokens, or code snippets ever leave your machine. Third, a zero-dependency interactive Visualizer.",
+      "Let's see it in action. For this live demonstration, we are testing against J.A.R.V.I.S. AI System, an original open-source project created and owned by Muhammad Abuzar Qureshi with full authorial permission and legal ownership. In just one command, Sentinel launches the probe engine, verifies 14 attack vectors against the running server, and hands off the results to our local AI model. Immediately, Sentinel flags 10 critical failures: OAuth callback state replay, PKCE code verifier stripping, open redirects, and session revocation failure on logout.",
+      "Now, our developers have applied the recommended fixes to enforce state nonces, mandate PKCE verifiers, validate API scopes, and invalidate session records upon logout. We re-run IFF Sentinel against the updated build. The probe engine executes the identical 14-vector battery. Every single probe now returns a confirmed PASS. In the visualizer, toggling to our After report turns the entire architecture green. In seconds, we have verifiable, deterministic proof that the vulnerability gap is closed.",
+      "IFF Sentinel bridges the gap between AI development speed and enterprise-grade authentication security. It gives engineering teams a private, offline, and automated second set of eyes that catches what linters and unit tests miss. Build fast with AI coding agents, and verify with IFF Sentinel. Thank you."
+    ];
+
+    function speakSceneText(sceneIdx) {
+      if ('speechSynthesis' in window && sceneIdx < SCENE_SPOKEN_TEXTS.length) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(SCENE_SPOKEN_TEXTS[sceneIdx]);
+        utterance.rate = 1.0;
+        utterance.pitch = 1.0;
+        utterance.volume = 1.0;
+        window.speechSynthesis.speak(utterance);
+      }
+    }
+
+    // ==========================================
+    // 50s QUICK WALKTHROUGH ENGINE
+    // ==========================================
+    let demoTimer = null;
+    let demoStepIndex = 0;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let isQuickDemoRunning = false;
+
+    const QUICK_TIMELINE = [
+      { t: 0,  fn: () => { hideSlide(); switchViewMode('2d'); switchState('before'); switchTab('oauth'); selectStage('stage_callback'); setCue("DEMO 1/6 (2D)", "🎬 1. OAuth Callback Replay: Server accepts replayed authorization codes"); } },
+      { t: 7,  fn: () => { selectStage('stage_token'); setCue("DEMO 2/6 (2D)", "🎬 2. PKCE Stripping: Server permits code exchange without code_verifier"); } },
+      { t: 14, fn: () => { switchTab('api_key'); selectStage('stage_scope'); setCue("DEMO 3/6 (2D)", "🎬 3. API Key Scope Escalation: Read-only key accepted on mutating write endpoint"); } },
+      { t: 20, fn: () => { switchViewMode('3d'); setCue("DEMO 4/6 (3D BEFORE)", "🎬 4. 3D Topology View (Before): Multi-vector attack surface across all categories"); } },
+      { t: 27, fn: () => { switchViewMode('2d'); switchState('after'); switchTab('oauth'); selectStage('stage_callback'); renderDiagram(); setCue("DEMO 5/6 (2D AFTER)", "🎬 5. Toggling to After (Patched) State — Watch Architecture Turn 100% Green!"); } },
+      { t: 34, fn: () => { switchTab('api_key'); selectStage('stage_scope'); setCue("DEMO 5/6 (2D AFTER)", "🎬 5. API Keys Hardened: Scope boundaries & gateway rate limiting enforced"); } },
+      { t: 40, fn: () => { switchViewMode('3d'); setCue("DEMO 6/6 (3D AFTER)", "🎬 6. 3D Topology View (After): 100% Clean cluster across all 14 vectors"); } },
+      { t: 48, fn: () => { switchViewMode('2d'); switchTab('oauth'); selectStage('stage_callback'); stopAllDemos(); setCue("COMPLETE", "✅ Quick Walkthrough Complete: Deterministic runtime verification finished!"); } }
+    ];
+
+    async function toggleAutoPlayDemo() {
+      if (isQuickDemoRunning) {
+        stopAllDemos();
+        return;
+      }
+
+      if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: "always" }, audio: false });
+          recordedChunks = [];
+          mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+          mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+          mediaRecorder.onstop = () => {
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = url;
+            a.download = 'iff_sentinel_quick_demo_walkthrough.webm';
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { document.body.removeChild(a); window.URL.revokeObjectURL(url); }, 100);
+          };
+          mediaRecorder.start(500);
+        } catch (err) {
+          console.warn("Screen capture skipped:", err);
+        }
+      }
+
+      startQuickDemoChoreography();
+    }
+
+    function startQuickDemoChoreography() {
+      stopAllDemos();
+      isQuickDemoRunning = true;
+
+      const recBtn = document.getElementById("record-demo-btn");
+      const recLabel = document.getElementById("rec-label");
+      if (recBtn) recBtn.style.background = "linear-gradient(135deg, #10b981, #059669)";
+      if (recLabel) recLabel.innerText = "⏹️ Stop Quick Demo";
+
+      let startTime = Date.now();
+      demoStepIndex = 0;
+      QUICK_TIMELINE[0].fn();
+
+      demoTimer = setInterval(() => {
+        let elapsed = (Date.now() - startTime) / 1000;
+        const timerEl = document.getElementById("demo-cue-timer");
+        if (timerEl) {
+          let mins = Math.floor(elapsed / 60).toString().padStart(2, '0');
+          let secs = Math.floor(elapsed % 60).toString().padStart(2, '0');
+          timerEl.innerText = `${mins}:${secs} / 00:50`;
+        }
+
+        if (demoStepIndex + 1 < QUICK_TIMELINE.length) {
+          if (elapsed >= QUICK_TIMELINE[demoStepIndex + 1].t) {
+            demoStepIndex++;
+            QUICK_TIMELINE[demoStepIndex].fn();
+          }
+        }
+      }, 250);
+    }
+
+    function stopAllDemos() {
+      isVoiceoverRunning = false;
+      isQuickDemoRunning = false;
+
+      if (demoAudio) {
+        demoAudio.pause();
+      }
+
+      if (voiceoverTimelineInterval) {
+        clearInterval(voiceoverTimelineInterval);
+        voiceoverTimelineInterval = null;
+      }
+
+      if (demoTimer) {
+        clearInterval(demoTimer);
+        demoTimer = null;
+      }
+
+      if (voMediaRecorder && voMediaRecorder.state !== "inactive") {
+        voMediaRecorder.stop();
+        voMediaRecorder.stream.getTracks().forEach(track => track.stop());
+        voMediaRecorder = null;
+      }
+
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+        mediaRecorder.stream.getTracks().forEach(track => track.stop());
+        mediaRecorder = null;
+      }
+
+      const voBtn = document.getElementById("voiceover-demo-btn");
+      const voLabel = document.getElementById("vo-label");
+      if (voBtn) voBtn.style.background = "linear-gradient(135deg, #6366f1, #8b5cf6)";
+      if (voLabel) voLabel.innerText = "🎙️ Play Demo & Auto-Record (3m 58s)";
+
+      const recBtn = document.getElementById("record-demo-btn");
+      const recLabel = document.getElementById("rec-label");
+      if (recBtn) recBtn.style.background = "linear-gradient(135deg, #ef4444, #dc2626)";
+      if (recLabel) recLabel.innerText = "▶️ 50s Quick Walkthrough";
+
+      hideSlide();
+    }
+
+    // Initialize on load
+    window.addEventListener("DOMContentLoaded", () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const reportUrl = urlParams.get("report");
+      const autoPlay = urlParams.get("autoplay");
+
+      if (reportUrl) {
+        fetch(reportUrl)
+          .then(res => res.json())
+          .then(data => {
+            currentReport = data;
+            renderSummary();
+            autoSelectCategoryWithMostFindings();
+            if (autoPlay === "voiceover" || autoPlay === "true") {
+              setTimeout(startVoiceoverDemo, 500);
+            }
+          })
+          .catch(err => {
+            console.warn("Could not load report param:", err);
+            renderSummary();
+            autoSelectCategoryWithMostFindings();
+            if (autoPlay === "voiceover" || autoPlay === "true") {
+              setTimeout(startVoiceoverDemo, 500);
+            }
+          });
+      } else {
+        renderSummary();
+        autoSelectCategoryWithMostFindings();
+        if (autoPlay === "voiceover" || autoPlay === "true") {
+          setTimeout(startVoiceoverDemo, 500);
+        }
+      }
+    });
+  </script>
+</body>
+</html>

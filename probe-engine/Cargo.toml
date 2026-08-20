@@ -1,0 +1,22 @@
+[package]
+name = "probe-engine"
+version = "0.1.0"
+edition = "2021"
+authors = ["Muhammad Abuzar Qureshi"]
+description = "IFF Sentinel — Adversarial Authentication Test Engine"
+license = "MIT"
+repository = "https://github.com/aimuhammadabuzarqureshi-cloud/IFF-Sentinel"
+
+[dependencies]
+clap = { version = "4.4", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+uuid = { version = "1.6", features = ["v4", "serde"] }
+reqwest = { version = "0.11", features = ["blocking", "json"] }
+sha2 = "0.10"
+base64 = "0.21"
+
+[dev-dependencies]
+wiremock = "0.5"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

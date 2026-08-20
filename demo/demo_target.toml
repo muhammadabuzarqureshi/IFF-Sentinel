@@ -1,0 +1,25 @@
+[oauth]
+authorize_url = "http://127.0.0.1:8085/oauth/authorize"
+callback_url = "http://127.0.0.1:8085/oauth/callback"
+token_url = "http://127.0.0.1:8085/oauth/token"
+client_id = "demo_client_id"
+client_secret = "demo_client_secret"
+redirect_uri = "http://127.0.0.1:8085/oauth/callback"
+unregistered_redirect_uri = "https://attacker.example/callback"
+third_party_resource_url = "http://127.0.0.1:8085/external"
+id_token_validation_endpoint = "http://127.0.0.1:8085/api/validate-id-token"
+
+[api_key]
+read_endpoint = "http://127.0.0.1:8085/api/read-only-route"
+write_endpoint = "http://127.0.0.1:8085/api/write-route"
+valid_readonly_key = "k_demo_readonly_strong_entropy_123456789!@#$"
+rate_limit_test_endpoint = "http://127.0.0.1:8085/api/read-only-route"
+rate_limit_request_count = 10
+error_triggering_request = { endpoint = "http://127.0.0.1:8085/api/read-only-route", malformed_key = "invalid-key-xyz" }
+
+[session]
+login_url = "http://127.0.0.1:8085/login"
+protected_endpoint = "http://127.0.0.1:8085/api/protected"
+csrf_target_endpoint = "http://127.0.0.1:8085/api/change-email"
+logout_url = "http://127.0.0.1:8085/logout"
+test_credentials = { username = "demouser", password = "password123" }

@@ -1,0 +1,25 @@
+[oauth]
+authorize_url = "http://127.0.0.1:8080/oauth/authorize"
+callback_url = "http://127.0.0.1:8080/oauth/callback"
+token_url = "http://127.0.0.1:8080/oauth/token"
+client_id = "test_client_id"
+client_secret = "test_client_secret"
+redirect_uri = "https://example.com/callback"
+unregistered_redirect_uri = "https://attacker-controlled-test.example/callback"
+third_party_resource_url = "http://127.0.0.1:8080/some-external-linked-page"
+id_token_validation_endpoint = "http://127.0.0.1:8080/api/validate-id-token"
+
+[api_key]
+read_endpoint = "http://127.0.0.1:8080/api/read-only-route"
+write_endpoint = "http://127.0.0.1:8080/api/write-route"
+valid_readonly_key = "aB9$zK2#vP8@mQ5!xL7*wR4&yT1%cN6^"
+rate_limit_test_endpoint = "http://127.0.0.1:8080/api/read-only-route"
+rate_limit_request_count = 50
+error_triggering_request = { endpoint = "http://127.0.0.1:8080/api/read-only-route", malformed_key = "invalid-key-format" }
+
+[session]
+login_url = "http://127.0.0.1:8080/login"
+protected_endpoint = "http://127.0.0.1:8080/api/protected"
+csrf_target_endpoint = "http://127.0.0.1:8080/api/change-email"
+logout_url = "http://127.0.0.1:8080/logout"
+test_credentials = { username = "testuser", password = "testpassword123" }
