@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from textwrap import dedent
 
-from findings import build_finding
+from findings import KNOWLEDGE, build_finding
 from model import DEFAULT_ENDPOINT, DEFAULT_MODEL, ModelError, ModelOffline, check_local, explain
 
 SNIPPET_LINES = 40
@@ -49,14 +49,15 @@ def analyze(results, snippets=None, source=".", endpoint=DEFAULT_ENDPOINT, model
                     log(f"  No code for {probe['id']}: {e}")
             if use_ai:
                 try:
-                    ai = explain(probe, snippet, endpoint, model)
+                    fix = KNOWLEDGE[probe["id"]][2] if probe["id"] in KNOWLEDGE else "Not known."
+                    ai = explain(probe, snippet, fix, endpoint, model)
                 except ModelOffline:
-                    log(f"  No model is running at {endpoint}. Using the built-in explanations.")
+                    log(f"  No model is running at {endpoint}. The report has only the built-in text.")
                     use_ai = False
                 except ModelError as e:
-                    log(f"  The model could not explain {probe['id']}: {e}. Using the built-in text.")
+                    log(f"  The model could not explain {probe['id']}: {e}")
         findings.append(build_finding(probe, snippet, ai))
-        log(f"  {probe['id']:<34}{probe['result']:<7}{findings[-1]['generated_by']}")
+        log(f"  {probe['id']:<34}{probe['result']:<7}{'explained by ' + ai['model'] if ai else ''}")
 
     count = [p["result"] for p in results["probes"]].count
     return {
@@ -83,7 +84,7 @@ def main():
     parser.add_argument("--source", default=".", help="folder with the code of the tested server")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT, help="must be on this computer")
-    parser.add_argument("--no-ai", action="store_true", help="use only the built-in explanations")
+    parser.add_argument("--no-ai", action="store_true", help="do not ask an AI model")
     args = parser.parse_args()
     try:
         results = json.loads(Path(args.probes).read_text(encoding="utf-8"))

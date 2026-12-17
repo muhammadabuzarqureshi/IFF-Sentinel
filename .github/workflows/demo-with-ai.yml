@@ -32,7 +32,11 @@ jobs:
         with:
           python-version: "3.13"
       - run: curl -fsSL https://ollama.com/install.sh | sh
-      - run: timeout 60 sh -c "until ollama list; do sleep 1; done"
+      - name: Start Ollama, because its service does not always start here
+        run: |
+          sudo systemctl stop ollama || true
+          nohup ollama serve > ollama.log 2>&1 &
+          timeout 60 sh -c "until ollama list; do sleep 1; done" || (cat ollama.log; exit 1)
       - run: ollama pull "$MODEL"
       - run: python cli/sentinel.py demo --save --model "$MODEL"
       - name: The model wrote most of the explanations
@@ -40,7 +44,7 @@ jobs:
           python - <<'EOF'
           import json, os
           findings = json.load(open("demo/before/report.json"))["findings"]
-          by_ai = sum(f["generated_by"] == os.environ["MODEL"] for f in findings)
+          by_ai = sum(f.get("ai", {}).get("model") == os.environ["MODEL"] for f in findings)
           print(f"{by_ai} of {len(findings)} explanations are from the model")
           assert len(findings) == 10 and by_ai >= 8
           EOF

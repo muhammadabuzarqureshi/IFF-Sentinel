@@ -1,4 +1,4 @@
-"""What each check means, in words that do not need an AI model."""
+"""What each check means and how to fix it. Written and checked by people, not by an AI model."""
 
 # id: (title, why it matters, how to fix it)
 KNOWLEDGE = {
@@ -89,24 +89,19 @@ KNOWLEDGE = {
     ),
 }
 
-BUILT_IN = "built-in text"
-
 
 def build_finding(probe, snippet=None, ai=None):
-    """One entry for the report. `ai` is (explanation, recommendation, model name) or None."""
+    """One entry for the report. `ai` is the opinion of the model, which never replaces the checked text."""
     probe_id = probe["id"]
     actual = probe.get("actual_behavior", "")
     title, why, fix = KNOWLEDGE.get(
         probe_id, (f"Check failed: {probe_id}", actual, "Look at the evidence and review this part of the code.")
     )
-    author = BUILT_IN
     if probe["result"] == "ERROR":
         # Nothing was proved, so the report must not say that there is a hole.
         title = f"Could not check: {probe_id}"
         why = f"This is not a finding about your code. The check could not finish: {actual}"
         fix = "Check that the server is running and that the target file is right, then run it again."
-    elif ai:
-        why, fix, author = ai
     finding = {
         "probe_id": probe_id,
         "result": probe["result"],
@@ -114,8 +109,9 @@ def build_finding(probe, snippet=None, ai=None):
         "title": title,
         "explanation": why,
         "recommendation": fix,
-        "generated_by": author,
     }
     if snippet:
         finding["affected_code"] = snippet
+    if ai:
+        finding["ai"] = ai
     return finding

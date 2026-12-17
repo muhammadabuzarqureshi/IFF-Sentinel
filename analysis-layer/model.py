@@ -45,19 +45,20 @@ def check_local(endpoint):
         raise ValueError(f"The model must run on this computer, for example {DEFAULT_ENDPOINT}. Got: {endpoint}")
 
 
-def explain(probe, snippet, endpoint, model, timeout=300):
-    """Returns (explanation, recommendation, name of the model that answered)."""
+def explain(probe, snippet, fix, endpoint, model, timeout=300):
+    """Asks for an explanation that fits the code. `fix` is the checked fix, which the model must follow."""
     check_local(endpoint)
     facts = {k: probe.get(k) for k in ("id", "description", "expected_behavior", "actual_behavior", "evidence")}
     code = f"{snippet['file']}, line {snippet['line_range'][0]}:\n{snippet['snippet']}" if snippet else "Not given."
-    prompt = PROMPT.replace("{{check}}", json.dumps(facts, indent=2)).replace("{{code}}", code)
+    prompt = PROMPT.replace("{{check}}", json.dumps(facts, indent=2)).replace("{{code}}", code).replace("{{fix}}", fix)
     messages = [{"role": "user", "content": prompt}]
 
     problem = ""
     for _ in range(2):
         answer, name = ask(messages, endpoint, model, timeout)
         try:
-            return (*read_answer(answer), name)
+            explanation, recommendation = read_answer(answer)
+            return {"model": name, "explanation": explanation, "recommendation": recommendation}
         except ModelError as e:
             problem = str(e)
             messages += [

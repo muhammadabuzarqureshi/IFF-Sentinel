@@ -224,7 +224,7 @@ def main():
     shared.add_argument("--out-dir", default="run-output")
     shared.add_argument("--model", default="qwen2.5-coder:7b", help="name of the model in Ollama")
     shared.add_argument("--endpoint", default="http://127.0.0.1:11434/v1/chat/completions", help="must be on this computer")
-    shared.add_argument("--no-ai", action="store_true", help="use only the built-in explanations")
+    shared.add_argument("--no-ai", action="store_true", help="do not ask an AI model")
 
     target = argparse.ArgumentParser(add_help=False)
     target.add_argument("--target-config", required=True, help="see docs/CONFIG.md")

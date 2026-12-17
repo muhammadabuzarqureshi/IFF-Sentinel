@@ -9,13 +9,14 @@ import unittest
 from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from textwrap import dedent
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis-layer"))
 
 import analyze  # noqa: E402
-from findings import BUILT_IN, KNOWLEDGE  # noqa: E402
+from findings import KNOWLEDGE  # noqa: E402
 from model import ModelError, check_local, read_answer  # noqa: E402
 
 GOOD = json.dumps({"explanation": "It is open.", "recommendation": "Close it."})
@@ -35,6 +36,12 @@ def probe(probe_id, result):
 
 def results(*probes):
     return {"run_id": "r", "target": "t", "git_ref": "g", "probes": list(probes)}
+
+
+class FastServer(HTTPServer):
+    def server_bind(self):
+        TCPServer.server_bind(self)  # without the name lookup, which is slow on a Mac
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class FakeModel:
@@ -59,7 +66,7 @@ class FakeModel:
             def log_message(self, *args):
                 pass
 
-        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.server = FastServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}/v1/chat/completions"
 
     def __enter__(self):
@@ -106,16 +113,18 @@ class Model(unittest.TestCase):
         with FakeModel(GOOD, name="C:\\models\\my-llama.gguf") as model:
             report, _ = run(results(probe("session_fixation", "FAIL")), endpoint=model.url, model="asked-for")
         finding = report["findings"][0]
-        self.assertEqual((finding["explanation"], finding["recommendation"]), ("It is open.", "Close it."))
-        self.assertEqual(finding["generated_by"], "my-llama.gguf")
-        self.assertEqual(finding["title"], KNOWLEDGE["session_fixation"][0])
+        self.assertEqual(finding["ai"], {"model": "my-llama.gguf", "explanation": "It is open.", "recommendation": "Close it."})
+        # The model can be wrong, so the checked text is always there too, and the model gets to see the right fix.
+        title, why, fix = KNOWLEDGE["session_fixation"]
+        self.assertEqual((finding["title"], finding["explanation"], finding["recommendation"]), (title, why, fix))
+        self.assertIn(fix, model.requests[0]["messages"][0]["content"])
         self.assertEqual(model.requests[0]["model"], "asked-for")
 
     def test_asks_again_once_after_a_bad_answer(self):
         with FakeModel("sorry", "```json\n" + GOOD + "\n```") as model:
             report, _ = run(results(probe("session_fixation", "FAIL")), endpoint=model.url)
         self.assertEqual(len(model.requests), 2)
-        self.assertEqual(report["findings"][0]["generated_by"], "some-model:1b")
+        self.assertEqual(report["findings"][0]["ai"]["model"], "some-model:1b")
 
     def test_uses_built_in_text_when_the_model_is_no_help(self):
         for broken in (
@@ -125,13 +134,13 @@ class Model(unittest.TestCase):
         ):
             with broken as model:
                 report, log = run(results(probe("session_fixation", "FAIL")), endpoint=model.url)
-            self.assertEqual(report["findings"][0]["generated_by"], BUILT_IN)
+            self.assertNotIn("ai", report["findings"][0])
             self.assertIn("could not explain", log)
 
     def test_asks_only_once_when_no_model_is_running(self):
         data = results(probe("session_fixation", "FAIL"), probe("session_csrf_missing", "FAIL"))
         report, log = run(data, endpoint="http://127.0.0.1:1/v1/chat/completions")
-        self.assertEqual([f["generated_by"] for f in report["findings"]], [BUILT_IN] * 2)
+        self.assertEqual([f.get("ai") for f in report["findings"]], [None] * 2)
         self.assertEqual(log.count("No model is running"), 1)
 
     def test_only_a_model_on_this_computer(self):

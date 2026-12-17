@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/muhammadabuzarqureshi/IFF-Sentinel/actions/workflows/tests.yml/badge.svg)](https://github.com/muhammadabuzarqureshi/IFF-Sentinel/actions/workflows/tests.yml)
 
-IFF Sentinel attacks your own login server the way a real attacker would, and tells you what gets through. It sends 14 attacks against OAuth logins, API keys and sessions. An AI model on your own computer can then explain every problem and how to fix it.
+IFF Sentinel attacks your own login server the way a real attacker would, and tells you what gets through. It sends 14 attacks against OAuth logins, API keys and sessions. Every problem comes with an explanation and a fix, and an AI model on your own computer can apply it to your code.
 
 The name comes from "identify friend or foe", the radio question that aircraft must answer. Code can look right and pass its tests and still let the wrong person in. So Sentinel does not read your code. It asks the running server.
 
@@ -91,9 +91,11 @@ A clean report is not proof that your login is safe. These are 14 common mistake
 
 ## The AI part
 
-The AI model does not decide anything. The Rust program decides whether a check passed. The model only explains why a failed check matters and how to fix it, and the report names the model that wrote the text. AI text can be wrong, so read it like advice from a colleague.
+The AI model does not decide anything. The Rust program decides whether a check passed, and every failed check comes with a fix that was written and checked by a person. The model adds a second opinion that fits your code.
 
-The saved demo report was written by `qwen2.5-coder:7b`. That is an easy case, because comments in the demo server name each hole.
+That opinion **can be wrong**. While testing version 1.1, `qwen2.5-coder:7b` once advised removing the very line that closes a hole. Since then the model is told the right fix first, and the report shows its text separately, with the name of the model.
+
+The saved demo report was made with `qwen2.5-coder:7b`. That is an easy case, because comments in the demo server name each hole.
 
 To use it, install [Ollama](https://ollama.com) and get a model:
 
@@ -103,7 +105,7 @@ ollama pull qwen2.5-coder:7b
 
 Sentinel finds Ollama by itself. Use `--model` for another model, or `--endpoint` for another program with the same API, for example `llama-server`. Only addresses on your own computer are accepted, so your results and code stay there.
 
-No model? Then the report uses built-in explanations. `--no-ai` always does that.
+No model? Everything else still works. `--no-ai` skips the question.
 
 ## How it works
 

@@ -48,7 +48,7 @@ function readReport(data) {
   }
   const findings = new Map();
   for (const f of data.findings) {
-    if (![f?.probe_id, f?.title, f?.explanation, f?.recommendation, f?.generated_by].every(isText)) {
+    if (![f?.probe_id, f?.title, f?.explanation, f?.recommendation].every(isText)) {
       throw new Error("The report has a finding with missing text.");
     }
     findings.set(f.probe_id, f);
@@ -209,7 +209,17 @@ function card(id) {
       element("div", {}, element("div", { class: "section-label" }, `${code.file ?? "Code"}${lines}`), element("pre", { tabindex: 0 }, code.snippet)),
     );
   }
-  box.append(element("p", { class: "author" }, `Explanation: ${f.generated_by}`));
+  if (f.ai && typeof f.ai.explanation === "string" && typeof f.ai.recommendation === "string") {
+    box.append(
+      element(
+        "details",
+        { open: "" },
+        element("summary", {}, `What the AI model says (${f.ai.model}, can be wrong)`),
+        element("p", { class: "finding-text" }, f.ai.explanation),
+        element("p", { class: "finding-text" }, f.ai.recommendation),
+      ),
+    );
+  }
   return box;
 }
 

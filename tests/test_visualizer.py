@@ -90,7 +90,8 @@ class Viewer(unittest.TestCase):
         report = copy.deepcopy(REPORT)
         report.update(target=evil, git_ref=evil, timestamp=evil)
         for f in report["findings"]:
-            f.update(title=evil, explanation=evil, recommendation=evil, generated_by=evil, severity=evil)
+            f.update(title=evil, explanation=evil, recommendation=evil, severity=evil)
+            f["ai"] = {"model": evil, "explanation": evil, "recommendation": evil}
             f["affected_code"] = {"file": evil, "line_range": [evil, evil], "snippet": evil}
         self.open_report(report)
         self.assertIn(evil, self.page.inner_text("#findings"))

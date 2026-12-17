@@ -1,8 +1,8 @@
 {
-  "run_id": "f920a22f-de1f-4684-97b5-504dd03957c8",
+  "run_id": "b853774d-febf-4439-906c-e69e6bc0b554",
   "target": "http://127.0.0.1:8085",
   "git_ref": "demo-after",
-  "timestamp": "2026-12-17T07:02:07Z",
+  "timestamp": "2026-12-17T07:24:54Z",
   "probes": [
     {
       "id": "oauth_state_replay",
@@ -42,7 +42,7 @@
       "description": "Are unknown redirect addresses refused?",
       "request_sent": {
         "method": "GET",
-        "url": "http://127.0.0.1:8085/oauth/authorize?response_type=code&client_id=demo_client_id&redirect_uri=https%3A%2F%2Fattacker.example%2Fcallback&state=iff-state&code_challenge=TPSxDenKw0x6xcoTpLAW_ocfGZ0VNVWoK5NXXXddhDA&code_challenge_method=S256",
+        "url": "http://127.0.0.1:8085/oauth/authorize?response_type=code&client_id=demo_client_id&redirect_uri=https%3A%2F%2Fattacker.example%2Fcallback&state=iff-state&code_challenge=iHxIR73ETSDxACnlSpAF8SOGzlttkfgelDNrMfCoOL8&code_challenge_method=S256",
         "headers": {},
         "body": null
       },
@@ -58,7 +58,7 @@
       "description": "Can the code in the callback address reach other sites?",
       "request_sent": {
         "method": "GET",
-        "url": "http://127.0.0.1:8085/oauth/callback?code=Qo1M...[32 characters]&state=d25ea338-adb4-4b61-881e-539e6cd361de",
+        "url": "http://127.0.0.1:8085/oauth/callback?code=SMMs...[32 characters]&state=45f597d8-2ad4-4cef-93a6-f559c395f807",
         "headers": {},
         "body": null
       },
@@ -147,7 +147,7 @@
       "actual_behavior": "The bad key was refused with a general error (HTTP 401)",
       "result": "PASS",
       "severity": "LOW",
-      "evidence": "HTTP 401\nserver: BaseHTTP/0.6 Python/3.14.10\ndate: Thu, 17 Dec 2026 07:02:07 GMT\ncontent-type: application/json\ncontent-length: 28\n\n{\"error\": \"invalid_api_key\"}"
+      "evidence": "HTTP 401\nserver: BaseHTTP/0.6 Python/3.14.10\ndate: Thu, 17 Dec 2026 07:24:54 GMT\ncontent-type: application/json\ncontent-length: 28\n\n{\"error\": \"invalid_api_key\"}"
     },
     {
       "id": "api_key_rate_limiting",
@@ -165,7 +165,7 @@
       "actual_behavior": "16 of 20 requests were slowed down or refused",
       "result": "PASS",
       "severity": "MEDIUM",
-      "evidence": "20 requests, 0 without an answer\nStatus codes: 200, 200, 429, 200, 200, 429, 429, 429, 429, 429, 429, 429, 429, 429, 429, 429, 429, 429, 429, 429"
+      "evidence": "20 requests, 0 without an answer\nStatus codes: 200, 429, 429, 200, 429, 429, 200, 429, 429, 429, 429, 429, 200, 429, 429, 429, 429, 429, 429, 429"
     },
     {
       "id": "session_fixation",
@@ -183,7 +183,7 @@
       "actual_behavior": "The session from before the login gives no access (HTTP 401)",
       "result": "PASS",
       "severity": "HIGH",
-      "evidence": "Cookie: session\nBefore login (made up): iffp...[42 characters]\nAfter login: mkvh...[43 characters]\nProtected page with the old one: HTTP 401"
+      "evidence": "Cookie: session\nBefore login (made up): iffp...[42 characters]\nAfter login: -HZF...[43 characters]\nProtected page with the old one: HTTP 401"
     },
     {
       "id": "session_csrf_missing",
@@ -210,10 +210,10 @@
       "description": "Is the session ID hard to guess?",
       "request_sent": null,
       "expected_behavior": "Every login gives a new ID with at least 80 bits of estimated randomness",
-      "actual_behavior": "The session ID has about 210 bits of randomness",
+      "actual_behavior": "The session ID has about 209 bits of randomness",
       "result": "PASS",
       "severity": "MEDIUM",
-      "evidence": "Sufficient entropy: 209.8 bits (threshold: >= 80.0 bits)\nFirst login: YBUU...[43 characters]\nSecond login: 2Bz1...[43 characters]"
+      "evidence": "Sufficient entropy: 208.6 bits (threshold: >= 80.0 bits)\nFirst login: qdx1...[43 characters]\nSecond login: rmb4...[43 characters]"
     },
     {
       "id": "session_logout_invalidation",

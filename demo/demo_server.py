@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
 CLIENT_ID = "demo_client_id"
@@ -40,6 +41,11 @@ class Server(ThreadingHTTPServer):
         self.refresh_tokens = set()
         self.sessions = set()
         self.reads = []
+
+    def server_bind(self):
+        # The normal version looks up the computer's name, which can take half a minute on a Mac.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exception(), ConnectionError):  # the client just closed the connection
