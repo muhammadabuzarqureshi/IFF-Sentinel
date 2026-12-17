@@ -10,6 +10,12 @@ DEFAULT_ENDPOINT = "http://127.0.0.1:11434/v1/chat/completions"
 DEFAULT_MODEL = "qwen2.5-coder:7b"
 PROMPT = Path(__file__).with_name("prompt.txt").read_text(encoding="utf-8")
 MAX_ANSWER = 1_000_000
+SCHEMA = {
+    "type": "object",
+    "properties": {"explanation": {"type": "string"}, "recommendation": {"type": "string"}},
+    "required": ["explanation", "recommendation"],
+    "additionalProperties": False,
+}
 
 
 class ModelError(Exception):
@@ -67,7 +73,7 @@ def ask(messages, endpoint, model, timeout):
         "messages": messages,
         "temperature": 0.1,
         "max_tokens": 600,
-        "response_format": {"type": "json_object"},
+        "response_format": {"type": "json_schema", "json_schema": {"name": "finding", "strict": True, "schema": SCHEMA}},
     }
     request = urllib.request.Request(endpoint, json.dumps(body).encode(), {"Content-Type": "application/json"})
     try:

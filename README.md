@@ -93,6 +93,8 @@ A clean report is not proof that your login is safe. These are 14 common mistake
 
 The AI model does not decide anything. The Rust program decides whether a check passed. The model only explains why a failed check matters and how to fix it, and the report names the model that wrote the text. AI text can be wrong, so read it like advice from a colleague.
 
+The saved demo report was written by `qwen2.5-coder:7b`. That is an easy case, because comments in the demo server name each hole.
+
 To use it, install [Ollama](https://ollama.com) and get a model:
 
 ```bash
