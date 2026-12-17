@@ -46,7 +46,7 @@ def check_local(endpoint):
 
 
 def explain(probe, snippet, fix, endpoint, model, timeout=300):
-    """Asks for an explanation that fits the code. `fix` is the checked fix, which the model must follow."""
+    """Asks for an explanation that fits the code. `fix` is the built-in fix, which the model must follow."""
     check_local(endpoint)
     facts = {k: probe.get(k) for k in ("id", "description", "expected_behavior", "actual_behavior", "evidence")}
     code = f"{snippet['file']}, line {snippet['line_range'][0]}:\n{snippet['snippet']}" if snippet else "Not given."

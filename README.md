@@ -91,7 +91,7 @@ A clean report is not proof that your login is safe. These are 14 common mistake
 
 ## The AI part
 
-The AI model does not decide anything. The Rust program decides whether a check passed, and every failed check comes with a fix that was written and checked by a person. The model adds a second opinion that fits your code.
+The AI model does not decide anything. The Rust program decides whether a check passed, and every failed check comes with a standard fix that is built into the program and is always the same. The model adds a second opinion that fits your code.
 
 That opinion **can be wrong**. While testing version 1.1, `qwen2.5-coder:7b` once advised removing the very line that closes a hole. Since then the model is told the right fix first, and the report shows its text separately, with the name of the model.
 

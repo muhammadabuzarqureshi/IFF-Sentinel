@@ -114,7 +114,7 @@ class Model(unittest.TestCase):
             report, _ = run(results(probe("session_fixation", "FAIL")), endpoint=model.url, model="asked-for")
         finding = report["findings"][0]
         self.assertEqual(finding["ai"], {"model": "my-llama.gguf", "explanation": "It is open.", "recommendation": "Close it."})
-        # The model can be wrong, so the checked text is always there too, and the model gets to see the right fix.
+        # The model can be wrong, so the built-in text is always there too, and the model gets to see the right fix.
         title, why, fix = KNOWLEDGE["session_fixation"]
         self.assertEqual((finding["title"], finding["explanation"], finding["recommendation"]), (title, why, fix))
         self.assertIn(fix, model.requests[0]["messages"][0]["content"])

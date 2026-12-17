@@ -1,4 +1,4 @@
-"""What each check means and how to fix it. Written and checked by people, not by an AI model."""
+"""What each check means and how to fix it. Fixed text, so it is the same in every report."""
 
 # id: (title, why it matters, how to fix it)
 KNOWLEDGE = {
@@ -91,7 +91,7 @@ KNOWLEDGE = {
 
 
 def build_finding(probe, snippet=None, ai=None):
-    """One entry for the report. `ai` is the opinion of the model, which never replaces the checked text."""
+    """One entry for the report. `ai` is the opinion of the model, which never replaces the built-in text."""
     probe_id = probe["id"]
     actual = probe.get("actual_behavior", "")
     title, why, fix = KNOWLEDGE.get(
