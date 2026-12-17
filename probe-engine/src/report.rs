@@ -1,3 +1,4 @@
+use crate::probes::{Outcome, Probe};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -63,30 +64,17 @@ pub struct ProbeResult {
 }
 
 impl ProbeResult {
-    pub fn new(
-        id: impl Into<String>,
-        category: impl Into<String>,
-        description: impl Into<String>,
-        request_sent: Option<RequestSent>,
-        expected_behavior: impl Into<String>,
-        actual_behavior: impl Into<String>,
-        result: ResultStatus,
-        severity: Severity,
-        evidence: impl Into<String>,
-    ) -> Self {
-        let raw_evidence = evidence.into();
-        let evidence = truncate_utf8_safe(&raw_evidence, MAX_EVIDENCE_LEN);
-
+    pub fn new(probe: &Probe, outcome: Outcome) -> Self {
         Self {
-            id: id.into(),
-            category: category.into(),
-            description: description.into(),
-            request_sent,
-            expected_behavior: expected_behavior.into(),
-            actual_behavior: actual_behavior.into(),
-            result,
-            severity,
-            evidence,
+            id: probe.id.to_string(),
+            category: probe.category.to_string(),
+            description: probe.description.to_string(),
+            request_sent: outcome.request,
+            expected_behavior: probe.expected.to_string(),
+            actual_behavior: outcome.actual,
+            result: outcome.result,
+            severity: probe.severity.clone(),
+            evidence: truncate_utf8_safe(&outcome.evidence, MAX_EVIDENCE_LEN),
         }
     }
 }
@@ -117,16 +105,10 @@ pub struct ProbeResults {
 impl ProbeResults {
     pub fn new(target: String, git_ref: Option<String>, probes: Vec<ProbeResult>) -> Self {
         let run_id = uuid::Uuid::new_v4().to_string();
-        let timestamp = chrono_iso8601();
+        let timestamp = utc_now();
         let git_ref = git_ref.unwrap_or_else(|| "unknown".to_string());
 
-        Self {
-            run_id,
-            target,
-            git_ref,
-            timestamp,
-            probes,
-        }
+        Self { run_id, target, git_ref, timestamp, probes }
     }
 
     pub fn write_to_file<P: AsRef<Path>>(&self, path: P) -> std::io::Result<()> {
@@ -140,23 +122,19 @@ impl ProbeResults {
     }
 }
 
-fn chrono_iso8601() -> String {
-    // Generate ISO8601 timestamp without requiring chrono crate if possible or RFC3339 format
-    // Standard RFC3339 format
+/// The current time as `2026-01-31T12:00:00Z`.
+fn utc_now() -> String {
     use std::time::SystemTime;
     let now = SystemTime::now();
     let duration = now.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
     let secs = duration.as_secs();
-    
-    // Simple custom ISO8601 formatter for UTC seconds
-    // Or we can construct standard UTC representation
+
     let days = secs / 86400;
     let rem_secs = secs % 86400;
     let hours = rem_secs / 3600;
     let mins = (rem_secs % 3600) / 60;
     let s = rem_secs % 60;
-    
-    // Estimate date from days since 1970-01-01
+
     let (year, month, day) = days_to_date(days);
     format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", year, month, day, hours, mins, s)
 }
@@ -173,9 +151,7 @@ fn days_to_date(mut days: u64) -> (u64, u64, u64) {
         year += 1;
     }
     let leap = is_leap_year(year);
-    let month_days = [
-        31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
-    ];
+    let month_days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     let mut month = 1;
     for &d in &month_days {
         if days < d {
@@ -189,5 +165,24 @@ fn days_to_date(mut days: u64) -> (u64, u64, u64) {
 }
 
 fn is_leap_year(year: u64) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+    (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_evidence_is_cut_between_characters() {
+        let cut = truncate_utf8_safe(&"🔒".repeat(1000), MAX_EVIDENCE_LEN);
+        assert!(cut.ends_with("... [truncated]") && cut.len() <= MAX_EVIDENCE_LEN);
+        assert_eq!(truncate_utf8_safe("short", 100), "short");
+    }
+
+    #[test]
+    fn dates_are_right() {
+        assert_eq!(days_to_date(0), (1970, 1, 1));
+        assert_eq!(days_to_date(19_782), (2024, 2, 29));
+        assert_eq!(days_to_date(20_818), (2026, 12, 31));
+    }
 }

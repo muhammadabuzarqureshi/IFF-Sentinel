@@ -1,206 +1,136 @@
+//! The normal OAuth login, used as the starting point of every OAuth check.
+
 use crate::config::OAuthConfig;
+use crate::probes::{send, Stop};
+use crate::redact;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use reqwest::blocking::{Client, RequestBuilder};
+use reqwest::header::LOCATION;
+use reqwest::Url;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use uuid::Uuid;
 
-#[allow(dead_code)]
-#[derive(Debug, Clone)]
-pub struct OAuthBaselineArtifacts {
-    pub auth_code: String,
+/// The result of sending the user to the login server and back.
+pub struct Authorization {
+    pub code: String,
     pub state: String,
-    pub code_verifier: String,
-    pub code_challenge: String,
-    pub access_token: String,
+    pub verifier: String,
+    /// The full callback address the server redirected to.
+    pub location: String,
+}
+
+pub struct Tokens {
     pub refresh_token: Option<String>,
     pub id_token: Option<String>,
 }
 
-#[allow(dead_code)]
-#[derive(Debug)]
-pub enum DriverError {
-    InteractiveConsentRequired,
-    EndpointUnreachable(String),
-    ExchangeFailed(String),
-    MissingArtifact(String),
-    InvalidConfig(String),
+pub fn new_verifier() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
-impl std::fmt::Display for DriverError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            DriverError::InteractiveConsentRequired => write!(
-                f,
-                "Target authorize_url returned interactive login HTML page. A pre-authenticated test session cookie or direct code grant is required."
-            ),
-            DriverError::EndpointUnreachable(msg) => write!(f, "Endpoint unreachable: {}", msg),
-            DriverError::ExchangeFailed(msg) => write!(f, "Token exchange failed: {}", msg),
-            DriverError::MissingArtifact(msg) => write!(f, "Missing expected OAuth artifact: {}", msg),
-            DriverError::InvalidConfig(msg) => write!(f, "Invalid OAuth configuration: {}", msg),
-        }
-    }
+pub fn challenge(verifier: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-impl std::error::Error for DriverError {}
-
-pub struct OAuthFlowDriver;
-
-impl OAuthFlowDriver {
-    pub fn generate_pkce() -> (String, String) {
-        let raw_verifier = format!("pkce_verifier_{}_{}", uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
-        let mut hasher = Sha256::new();
-        hasher.update(raw_verifier.as_bytes());
-        let hash = hasher.finalize();
-        let challenge = URL_SAFE_NO_PAD.encode(hash);
-        (raw_verifier, challenge)
-    }
-
-    pub fn obtain_auth_code_and_state(
-        client: &reqwest::blocking::Client,
-        config: &OAuthConfig,
-        code_challenge: &str,
-    ) -> Result<(String, String), DriverError> {
-        let state = uuid::Uuid::new_v4().to_string();
-        let url = format!(
-            "{}?response_type=code&client_id={}&redirect_uri={}&state={}&code_challenge={}&code_challenge_method=S256",
-            config.authorize_url,
-            urlencoding::encode(&config.client_id),
-            urlencoding::encode(&config.redirect_uri),
-            state,
-            code_challenge
-        );
-
-        let res = client
-            .get(&url)
-            .send()
-            .map_err(|e| DriverError::EndpointUnreachable(e.to_string()))?;
-
-        let status = res.status();
-        let headers = res.headers().clone();
-
-        // Check if server redirected (301, 302, 303, 307, 308)
-        if status.is_redirection() {
-            if let Some(loc_header) = headers.get(reqwest::header::LOCATION) {
-                if let Ok(loc_str) = loc_header.to_str() {
-                    if let Some((_, query)) = loc_str.split_once('?') {
-                        let mut returned_code = None;
-                        let mut returned_state = None;
-                        for pair in query.split('&') {
-                            if let Some((k, v)) = pair.split_once('=') {
-                                if k == "code" {
-                                    returned_code = Some(v.to_string());
-                                } else if k == "state" {
-                                    returned_state = Some(v.to_string());
-                                }
-                            }
-                        }
-                        if let (Some(code), Some(st)) = (returned_code, returned_state) {
-                            return Ok((code, st));
-                        }
-                    }
-                }
-            }
-        }
-
-        // If status is 200 with HTML body, user consent/login is required
-        let body = res.text().unwrap_or_default();
-        if status.is_success() && (body.contains("<html") || body.contains("<form") || body.contains("login")) {
-            return Err(DriverError::InteractiveConsentRequired);
-        }
-
-        Err(DriverError::MissingArtifact(format!(
-            "Authorize URL did not return a redirection with 'code' parameter (Status: {})",
-            status
-        )))
-    }
-
-    pub fn exchange_code_for_tokens(
-        client: &reqwest::blocking::Client,
-        config: &OAuthConfig,
-        code: &str,
-        code_verifier: &str,
-    ) -> Result<(String, Option<String>, Option<String>), DriverError> {
-        let mut form_params = HashMap::new();
-        form_params.insert("grant_type", "authorization_code");
-        form_params.insert("code", code);
-        form_params.insert("redirect_uri", &config.redirect_uri);
-        form_params.insert("client_id", &config.client_id);
-        form_params.insert("code_verifier", code_verifier);
-
-        let mut req = client.post(&config.token_url).form(&form_params);
-
-        // Inject client_secret if present (confidential client authentication)
-        if let Some(secret) = &config.client_secret {
-            req = req.basic_auth(&config.client_id, Some(secret));
-        }
-
-        let res = req
-            .send()
-            .map_err(|e| DriverError::EndpointUnreachable(e.to_string()))?;
-
-        if !res.status().is_success() {
-            let status = res.status();
-            let body = res.text().unwrap_or_default();
-            return Err(DriverError::ExchangeFailed(format!(
-                "Token exchange returned HTTP {}: {}",
-                status, body
-            )));
-        }
-
-        let json_val: serde_json::Value = res
-            .json()
-            .map_err(|e| DriverError::ExchangeFailed(format!("Malformed JSON response: {}", e)))?;
-
-        let access_token = json_val
-            .get("access_token")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| DriverError::MissingArtifact("Response missing access_token".to_string()))?
-            .to_string();
-
-        let refresh_token = json_val
-            .get("refresh_token")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string());
-
-        let id_token = json_val
-            .get("id_token")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string());
-
-        Ok((access_token, refresh_token, id_token))
-    }
-
-    pub fn mint_baseline_artifacts(
-        client: &reqwest::blocking::Client,
-        config: &OAuthConfig,
-    ) -> Result<OAuthBaselineArtifacts, DriverError> {
-        let (code_verifier, code_challenge) = Self::generate_pkce();
-        let (auth_code, state) = Self::obtain_auth_code_and_state(client, config, &code_challenge)?;
-        let (access_token, refresh_token, id_token) =
-            Self::exchange_code_for_tokens(client, config, &auth_code, &code_verifier)?;
-
-        Ok(OAuthBaselineArtifacts {
-            auth_code,
-            state,
-            code_verifier,
-            code_challenge,
-            access_token,
-            refresh_token,
-            id_token,
-        })
+pub fn authorize_url(c: &OAuthConfig, redirect_uri: &str, state: &str, challenge: &str) -> String {
+    let query = [
+        ("response_type", "code"),
+        ("client_id", &c.client_id),
+        ("redirect_uri", redirect_uri),
+        ("state", state),
+        ("code_challenge", challenge),
+        ("code_challenge_method", "S256"),
+    ];
+    match Url::parse_with_params(&c.authorize_url, query) {
+        Ok(url) => url.to_string(),
+        Err(_) => c.authorize_url.clone(),
     }
 }
 
-mod urlencoding {
-    pub fn encode(s: &str) -> String {
-        let mut encoded = String::new();
-        for b in s.bytes() {
-            if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' || b == b'~' {
-                encoded.push(b as char);
-            } else {
-                encoded.push_str(&format!("%{:02X}", b));
-            }
-        }
-        encoded
+/// Asks for a code the normal way, with the registered redirect address.
+pub fn authorize(client: &Client, c: &OAuthConfig) -> Result<Authorization, Stop> {
+    let state = Uuid::new_v4().to_string();
+    let verifier = new_verifier();
+    let url = authorize_url(c, &c.redirect_uri, &state, &challenge(&verifier));
+    let reply = send(client.get(&url), "The authorize endpoint")?;
+    let status = reply.status();
+    let location = reply.headers().get(LOCATION).and_then(|v| v.to_str().ok()).map(String::from);
+
+    let Some(location) = location.filter(|_| status.is_redirection()) else {
+        let hint = if status.is_success() {
+            ". It shows a page, so it probably wants a person to log in. Use a test client that is approved automatically"
+        } else {
+            ""
+        };
+        return Err(Stop::new(
+            format!("a normal login request did not give a code (HTTP {}){hint}", status.as_u16()),
+            format!("GET {url} returned HTTP {}", status.as_u16()),
+        ));
+    };
+    if !location.starts_with(&c.redirect_uri) {
+        return Err(Stop::new(
+            "the server redirected to a different address than redirect_uri",
+            format!("Location: {location}"),
+        ));
     }
+    let query: Vec<(String, String)> =
+        Url::parse(&location).map(|u| u.query_pairs().into_owned().collect()).unwrap_or_default();
+    let field = |name: &str| query.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+    match (field("code"), field("state")) {
+        (Some(code), Some(returned)) if returned == state => {
+            Ok(Authorization { code, state, verifier, location })
+        }
+        (Some(_), _) => Err(Stop::new("the server did not send back the same state", "")),
+        _ => Err(Stop::new("the redirect did not contain a code", format!("Location: {location}"))),
+    }
+}
+
+fn token_request(client: &Client, c: &OAuthConfig, fields: &[(&str, &str)]) -> RequestBuilder {
+    let request = client.post(&c.token_url).form(fields);
+    match &c.client_secret {
+        Some(secret) => request.basic_auth(&c.client_id, Some(secret)),
+        None => request,
+    }
+}
+
+/// Exchanges a code for tokens, with or without a PKCE verifier.
+pub fn exchange(client: &Client, c: &OAuthConfig, code: &str, verifier: Option<&str>) -> RequestBuilder {
+    let mut fields = vec![
+        ("grant_type", "authorization_code"),
+        ("code", code),
+        ("redirect_uri", &c.redirect_uri),
+        ("client_id", &c.client_id),
+    ];
+    fields.extend(verifier.map(|v| ("code_verifier", v)));
+    token_request(client, c, &fields)
+}
+
+pub fn refresh(client: &Client, c: &OAuthConfig, token: &str) -> RequestBuilder {
+    token_request(
+        client,
+        c,
+        &[("grant_type", "refresh_token"), ("refresh_token", token), ("client_id", &c.client_id)],
+    )
+}
+
+/// The complete normal login, up to the tokens.
+pub fn get_tokens(client: &Client, c: &OAuthConfig) -> Result<Tokens, Stop> {
+    let auth = authorize(client, c)?;
+    let reply = send(exchange(client, c, &auth.code, Some(&auth.verifier)), "The token endpoint")?;
+    let status = reply.status();
+    let body = reply.text().unwrap_or_default();
+    if !status.is_success() {
+        return Err(Stop::new(
+            format!("a normal code exchange failed (HTTP {})", status.as_u16()),
+            redact::body(&body, &[&auth.code]),
+        ));
+    }
+    let json: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|e| Stop::new("the token endpoint did not return JSON", e.to_string()))?;
+    let field = |name: &str| json.get(name).and_then(|v| v.as_str()).map(String::from);
+    if field("access_token").is_none() {
+        return Err(Stop::new("the token endpoint did not give an access token", redact::body(&body, &[])));
+    }
+    Ok(Tokens { refresh_token: field("refresh_token"), id_token: field("id_token") })
 }

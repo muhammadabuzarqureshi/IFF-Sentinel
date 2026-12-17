@@ -1,173 +1,241 @@
 {
-  "run_id": "13dd566e-f9ff-44aa-a84a-f34c0a67b751",
+  "run_id": "94a6ca62-c330-4a9a-ba36-9021561d9d30",
   "target": "http://127.0.0.1:8085",
-  "git_ref": "5d0f265",
-  "timestamp": "2026-08-20T14:24:41Z",
+  "git_ref": "demo-before",
+  "timestamp": "2026-12-17T07:02:05Z",
   "summary": {
     "total_probes": 14,
     "passed": 4,
     "failed": 10,
     "errors": 0
   },
+  "probes": [
+    {
+      "id": "oauth_state_replay",
+      "result": "FAIL"
+    },
+    {
+      "id": "oauth_pkce_stripping",
+      "result": "FAIL"
+    },
+    {
+      "id": "oauth_redirect_uri_manipulation",
+      "result": "FAIL"
+    },
+    {
+      "id": "oauth_token_leakage_referrer",
+      "result": "FAIL"
+    },
+    {
+      "id": "oauth_refresh_token_reuse",
+      "result": "FAIL"
+    },
+    {
+      "id": "oauth_id_token_validation",
+      "result": "FAIL"
+    },
+    {
+      "id": "api_key_scope_escalation",
+      "result": "FAIL"
+    },
+    {
+      "id": "api_key_entropy_check",
+      "result": "PASS"
+    },
+    {
+      "id": "api_key_error_leakage",
+      "result": "PASS"
+    },
+    {
+      "id": "api_key_rate_limiting",
+      "result": "FAIL"
+    },
+    {
+      "id": "session_fixation",
+      "result": "PASS"
+    },
+    {
+      "id": "session_csrf_missing",
+      "result": "FAIL"
+    },
+    {
+      "id": "session_token_entropy",
+      "result": "PASS"
+    },
+    {
+      "id": "session_logout_invalidation",
+      "result": "FAIL"
+    }
+  ],
   "findings": [
     {
       "probe_id": "oauth_state_replay",
+      "result": "FAIL",
       "severity": "HIGH",
-      "title": "OAuth Callback Replayed",
-      "explanation": "The server accepted a replayed OAuth callback, which could be exploited by an attacker to gain unauthorized access by using a valid authorization code multiple times.",
-      "recommendation": "Implement a mechanism to verify the 'state' parameter against a Redis session cache before issuing session tokens. This will prevent callback replay attacks.",
-      "generated_by": "qwen2.5-coder-7b-instruct",
+      "title": "A login callback can be used twice",
+      "explanation": "The server accepted the same callback address a second time. Somebody who finds an old callback address, for example in the browser history or a log, can use it again.",
+      "recommendation": "Save each state value on the server with the browser session that asked for it. Delete it as soon as it is used and refuse any callback whose state is unknown. Authorization codes must also work only once.",
+      "generated_by": "built-in text",
       "affected_code": {
-        "file": "jarvis_auth.py",
+        "file": "demo/demo_server.py",
         "line_range": [
-          45,
-          56
+          70,
+          83
         ],
-        "snippet": "def oauth_callback(query_params: dict) -> tuple[int, dict, bytes]:\n    state = query_params.get('state', [''])[0]\n    code = query_params.get('code', [''])[0]\n    # Issue: state parameter is not verified against Redis session cache\n    # before issuing session tokens; allows callback replay\n    headers = {'Content-Type': 'application/json', 'Referrer-Policy': 'unsafe-url'}\n    return 200, headers, b'{\"status\": \"callback_accepted\"}'"
+        "snippet": "def callback(self, query):\n    state = query.get(\"state\", \"\")\n    if self.server.fixed:\n        with self.server.lock:\n            used = state in self.server.used_states\n            self.server.used_states.add(state)\n        if used:\n            return self.reply(400, {\"error\": \"state_already_used\"})\n        return self.reply(200, {\"status\": \"ok\"}, {\"Referrer-Policy\": \"no-referrer\"})\n    # HOLE oauth_state_replay: the state is not remembered, so a callback works again and again.\n    # HOLE oauth_token_leakage_referrer: links on this page tell other sites the full address.\n    self.reply(200, {\"status\": \"ok\"}, {\"Referrer-Policy\": \"unsafe-url\"})\n\ndef token(self, form):"
       }
     },
     {
       "probe_id": "oauth_pkce_stripping",
+      "result": "FAIL",
       "severity": "HIGH",
-      "title": "PKCE Bypass in Token Exchange",
-      "explanation": "The token exchange endpoint allows PKCE bypass by accepting requests without a code_verifier or with a mismatched code_verifier, leading to unauthorized access.",
-      "recommendation": "Ensure that the token exchange endpoint strictly enforces the presence and correctness of the code_verifier parameter. Modify the code to reject requests without a valid code_verifier.",
-      "generated_by": "qwen2.5-coder-7b-instruct",
+      "title": "The PKCE verifier is not checked",
+      "explanation": "The server gave out tokens without the right code_verifier. PKCE exists to protect a stolen authorization code, and without this check a stolen code is enough to log in.",
+      "recommendation": "Save the code_challenge with the authorization code. At the token endpoint, require code_verifier and compare BASE64URL(SHA256(code_verifier)) with the saved challenge before giving out tokens.",
+      "generated_by": "built-in text",
       "affected_code": {
-        "file": "jarvis_auth.py",
+        "file": "demo/demo_server.py",
         "line_range": [
-          59,
-          74
+          83,
+          94
         ],
-        "snippet": "def token_exchange(body_params: dict) -> tuple[int, dict, bytes]:\n    grant_type = body_params.get('grant_type', [''])[0]\n    code = body_params.get('code', [''])[0]\n    code_verifier = body_params.get('code_verifier', [None])[0]\n    # Issue: code_verifier is optional; token exchange succeeds without PKCE verification\n    if grant_type == 'authorization_code':\n        return 200, {'Content-Type': 'application/json'}, b'{\"access_token\": \"jarvis_at_123\"}'"
+        "snippet": "def token(self, form):\n    if form.get(\"grant_type\") == \"authorization_code\":\n        challenge = self.server.codes.pop(form.get(\"code\"), None)\n        if challenge is None:\n            return self.reply(400, {\"error\": \"invalid_grant\"})\n        if self.server.fixed:\n            verifier = form.get(\"code_verifier\", \"\")\n            if b64(hashlib.sha256(verifier.encode()).digest()) != challenge:\n                return self.reply(400, {\"error\": \"invalid_grant\"})\n        # HOLE oauth_pkce_stripping: the code_verifier is not checked.\n        return self.give_tokens()\n    if form.get(\"grant_type\") == \"refresh_token\":"
       }
     },
     {
       "probe_id": "oauth_redirect_uri_manipulation",
+      "result": "FAIL",
       "severity": "HIGH",
-      "title": "OAuth Redirect URI Manipulation",
-      "explanation": "The authorization server accepts unregistered redirect URIs, allowing attackers to redirect users to malicious sites and potentially steal authentication codes.",
-      "recommendation": "Implement strict validation of the redirect URI to ensure it matches a predefined list of allowed URIs. Avoid using loose string matching that could be exploited by attackers.",
-      "generated_by": "qwen2.5-coder-7b-instruct",
+      "title": "Codes can be sent to an unknown website",
+      "explanation": "The server sent the user, with the authorization code, to an address that is not registered. An attacker can send a login link that delivers the victim's code to their own website.",
+      "recommendation": "Compare redirect_uri with the registered addresses as exact text. Do not allow wildcards or partial matches, and show an error page instead of redirecting when it does not match.",
+      "generated_by": "built-in text",
       "affected_code": {
-        "file": "jarvis_auth.py",
+        "file": "demo/demo_server.py",
         "line_range": [
-          32,
-          42
+          61,
+          68
         ],
-        "snippet": "def oauth_authorize(query_params: dict) -> tuple[int, dict, bytes]:\n    redirect_uri = query_params.get('redirect_uri', [''])[0]\n    state = query_params.get('state', [''])[0]\n    # Issue: redirect_uri uses loose matching allowing external attacker destinations\n    if 'attacker' in redirect_uri or 'unregistered' in redirect_uri:\n        return 302, {'Location': f'{redirect_uri}?code=auth_code_unreg&state={state}'}, b''"
+        "snippet": "def authorize(self, query):\n    target = query.get(\"redirect_uri\", \"\")\n    if self.server.fixed and target != f\"{self.server.site}/oauth/callback\":\n        return self.reply(400, {\"error\": \"invalid_redirect_uri\"})\n    # HOLE oauth_redirect_uri_manipulation: any address is accepted.\n    code = secrets.token_urlsafe(24)\n    self.server.codes[code] = query.get(\"code_challenge\", \"\")\n    self.reply(302, headers={\"Location\": f\"{target}?{urlencode({'code': code, 'state': query.get('state', '')})}\"})"
       }
     },
     {
       "probe_id": "oauth_token_leakage_referrer",
+      "result": "FAIL",
       "severity": "MEDIUM",
-      "title": "OAuth Token Leakage via Referrer Header",
-      "explanation": "The OAuth token is exposed in the URL and leaked to a third-party resource due to the permissive 'Referrer-Policy' header set to 'unsafe-url'. This allows an attacker to intercept the token and potentially use it for unauthorized access.",
-      "recommendation": "Change the 'Referrer-Policy' header to a more restrictive value such as 'no-referrer' or 'same-origin' to prevent the token from being leaked to third-party resources.",
-      "generated_by": "qwen2.5-coder-7b-instruct",
+      "title": "The callback address can leak to other websites",
+      "explanation": "The callback page has the authorization code in its address and lets the browser tell other websites that address. A link, image or script from another site on that page can reveal the code.",
+      "recommendation": "Send 'Referrer-Policy: no-referrer' on the callback page, and redirect to a clean address as soon as the code is used.",
+      "generated_by": "built-in text",
       "affected_code": {
-        "file": "jarvis_auth.py",
+        "file": "demo/demo_server.py",
         "line_range": [
-          45,
-          56
+          70,
+          83
         ],
-        "snippet": "headers = {\n    'Content-Type': 'application/json',\n    'Referrer-Policy': 'unsafe-url'  # Issue: Permissive referrer policy leaks auth tokens to third parties\n}\nreturn 200, headers, b'{\"status\": \"callback_accepted\"}'"
+        "snippet": "def callback(self, query):\n    state = query.get(\"state\", \"\")\n    if self.server.fixed:\n        with self.server.lock:\n            used = state in self.server.used_states\n            self.server.used_states.add(state)\n        if used:\n            return self.reply(400, {\"error\": \"state_already_used\"})\n        return self.reply(200, {\"status\": \"ok\"}, {\"Referrer-Policy\": \"no-referrer\"})\n    # HOLE oauth_state_replay: the state is not remembered, so a callback works again and again.\n    # HOLE oauth_token_leakage_referrer: links on this page tell other sites the full address.\n    self.reply(200, {\"status\": \"ok\"}, {\"Referrer-Policy\": \"unsafe-url\"})\n\ndef token(self, form):"
       }
     },
     {
       "probe_id": "oauth_refresh_token_reuse",
+      "result": "FAIL",
       "severity": "HIGH",
-      "title": "Stale Refresh Token Reuse",
-      "explanation": "The server allows the reuse of stale rotated refresh tokens, which can be exploited by an attacker to obtain new access tokens without invalidating the old ones.",
-      "recommendation": "Revise the code to check if the refresh token has been rotated before issuing a new access token. If it has, reject the request.",
-      "generated_by": "qwen2.5-coder-7b-instruct",
+      "title": "An old refresh token still works",
+      "explanation": "The server gave a new refresh token but still accepts the old one. A stolen refresh token stays useful for a long time and nobody notices.",
+      "recommendation": "Make each refresh token work once. If an old one is used again, cancel all tokens that came from the same login.",
+      "generated_by": "built-in text",
       "affected_code": {
-        "file": "jarvis_auth.py",
+        "file": "demo/demo_server.py",
         "line_range": [
-          69,
-          74
+          94,
+          101
         ],
-        "snippet": "elif grant_type == 'refresh_token':\n    refresh_token = body_params.get('refresh_token', [''])[0]\n    # Issue: Stale rotated refresh tokens remain valid without family revocation\n    return 200, {'Content-Type': 'application/json'}, b'{\"access_token\": \"jarvis_at_new_456\"}'"
+        "snippet": "if form.get(\"grant_type\") == \"refresh_token\":\n    token = form.get(\"refresh_token\")\n    if token not in self.server.refresh_tokens:\n        return self.reply(400, {\"error\": \"invalid_grant\"})\n    if self.server.fixed:\n        self.server.refresh_tokens.discard(token)\n    # HOLE oauth_refresh_token_reuse: the old refresh token stays valid.\n    return self.give_tokens()"
       }
     },
     {
       "probe_id": "oauth_id_token_validation",
+      "result": "FAIL",
       "severity": "HIGH",
-      "title": "Missing Cryptographic Signature Check in ID Token Validation",
-      "explanation": "The server accepts tampered ID tokens because it lacks a cryptographic signature check. This allows attackers to modify the token and bypass authentication.",
-      "recommendation": "Implement a cryptographic signature check to validate the ID token. Ensure the token is signed using a secure algorithm (e.g., RS256) and verify the signature using the public key.",
-      "generated_by": "qwen2.5-coder-7b-instruct",
+      "title": "Forged ID tokens are accepted",
+      "explanation": "The server accepted an ID token that was changed after it was signed. Anyone can write a token with another person's user ID and log in as them.",
+      "recommendation": "Check the signature with the provider's public keys using a fixed list of allowed algorithms, never 'none'. Then check iss, aud and exp.",
+      "generated_by": "built-in text",
       "affected_code": {
-        "file": "jarvis_auth.py",
+        "file": "demo/demo_server.py",
         "line_range": [
-          77,
-          81
+          115,
+          124
         ],
-        "snippet": "def validate_id_token(body_params: dict) -> tuple[int, dict, bytes]:\n    id_token = body_params.get('id_token', [''])[0]\n    # Issue: Missing cryptographic signature check, accepts tampered/unsigned JWTs\n    return 200, {'Content-Type': 'application/json'}, b'{\"valid\": true}'"
+        "snippet": "def validate_id_token(self):\n    token = self.headers.get(\"Authorization\", \"\").removeprefix(\"Bearer \")\n    if token.count(\".\") != 2:\n        return self.reply(401, {\"error\": \"invalid_token\"})\n    signed, _, signature = token.rpartition(\".\")\n    if self.server.fixed and not hmac.compare_digest(signature, self.sign(signed)):\n        return self.reply(401, {\"error\": \"invalid_token\"})\n    # HOLE oauth_id_token_validation: the signature is not checked, so anyone can write a token.\n    claims = signed.split(\".\")[1]\n    self.reply(200, json.loads(base64.urlsafe_b64decode(claims + \"==\")))"
       }
     },
     {
       "probe_id": "api_key_scope_escalation",
+      "result": "FAIL",
       "severity": "HIGH",
-      "title": "Read-Only API Key Escalation",
-      "explanation": "The server permitted a write operation using a read-only API key, which could be exploited to bypass intended access controls.",
-      "recommendation": "Modify the `verify_api_key_scope` function to check both the existence and the required scope permissions of the API key.",
-      "generated_by": "qwen2.5-coder-7b-instruct",
+      "title": "A read-only key can write",
+      "explanation": "The server accepted a write request with a key that may only read. Anyone who has a read-only key can change data.",
+      "recommendation": "Save the allowed actions with each key and check them on the server before every request that changes something.",
+      "generated_by": "built-in text",
       "affected_code": {
-        "file": "jarvis_auth.py",
+        "file": "demo/demo_server.py",
         "line_range": [
-          88,
-          95
+          145,
+          151
         ],
-        "snippet": "def verify_api_key_scope(key: str, required_scope: str) -> bool:\n    key_record = API_KEYS.get(key)\n    if not key_record:\n        return False\n    # Issue: Only checks key existence, ignoring required scope permissions\n    return True"
+        "snippet": "def write_data(self):\n    if not self.has_key():\n        return self.reply(401, {\"error\": \"invalid_api_key\"})\n    if self.server.fixed:\n        return self.reply(403, {\"error\": \"insufficient_scope\"})\n    # HOLE api_key_scope_escalation: the key is known, but nobody checks that it may only read.\n    self.reply(200, {\"status\": \"written\"})"
       }
     },
     {
       "probe_id": "api_key_rate_limiting",
+      "result": "FAIL",
       "severity": "MEDIUM",
-      "title": "Missing Rate Limiting Headers",
-      "explanation": "The server is not implementing rate limiting headers (X-RateLimit-Limit and Retry-After) in response to rapid request bursts, allowing attackers to bypass rate limiting mechanisms.",
-      "recommendation": "Add rate limiting headers to the API response. Specifically, include X-RateLimit-Limit to indicate the maximum number of requests allowed in a given time period and Retry-After to specify when the client should retry the request.",
-      "generated_by": "qwen2.5-coder-7b-instruct",
+      "title": "There is no limit on requests",
+      "explanation": "The server answered a fast series of requests without slowing it down. An attacker can try many keys or overload the server.",
+      "recommendation": "Count requests per key and per address and answer 429 with a Retry-After header when there are too many.",
+      "generated_by": "built-in text",
       "affected_code": {
-        "file": "jarvis_auth.py",
+        "file": "demo/demo_server.py",
         "line_range": [
-          105,
-          109
+          131,
+          143
         ],
-        "snippet": "def api_read_handler(headers: dict) -> tuple[int, dict, bytes]:\n    # Issue: Missing burst rate limiting headers (X-RateLimit-Limit, Retry-After)\n    return 200, {'Content-Type': 'application/json'}, b'{\"data\": \"jarvis_telemetry_status\"}'"
+        "snippet": "def read_data(self):\n    if not self.has_key():\n        return self.reply(401, {\"error\": \"invalid_api_key\"})\n    if self.server.fixed:\n        with self.server.lock:\n            now = time.monotonic()\n            self.server.reads = [t for t in self.server.reads if now - t < 2]\n            self.server.reads.append(now)\n            too_many = len(self.server.reads) > RATE_LIMIT\n        if too_many:\n            return self.reply(429, {\"error\": \"rate_limit_exceeded\"}, {\"Retry-After\": \"2\"})\n    # HOLE api_key_rate_limiting: there is no limit.\n    self.reply(200, {\"data\": \"read_ok\"})"
       }
     },
     {
       "probe_id": "session_csrf_missing",
+      "result": "FAIL",
       "severity": "HIGH",
-      "title": "CSRF Token Missing in State-Changing Request",
-      "explanation": "The server accepted a cross-origin state-changing request without a valid CSRF token, allowing an attacker to perform actions on behalf of the user.",
-      "recommendation": "Implement CSRF protection by including a CSRF token in the request headers and validating it on the server side.",
-      "generated_by": "qwen2.5-coder-7b-instruct",
+      "title": "Other websites can send requests for the user",
+      "explanation": "The server accepted a change that came from another website. A page the user visits can change their account without them knowing.",
+      "recommendation": "Require a CSRF token, or check the Origin header, on every request that changes something. Also set SameSite=Lax or Strict on the session cookie.",
+      "generated_by": "built-in text",
       "affected_code": {
-        "file": "jarvis_auth.py",
+        "file": "demo/demo_server.py",
         "line_range": [
-          124,
-          128
+          178,
+          184
         ],
-        "snippet": "def session_update_action(headers: dict, body_params: dict) -> tuple[int, dict, bytes]:\n    # Issue: Accepts mutating requests from external untrusted origins without CSRF token\n    return 200, {'Content-Type': 'application/json'}, b'{\"status\": \"system_config_updated\"}'"
+        "snippet": "def change_email(self):\n    if self.session() not in self.server.sessions:\n        return self.reply(401, {\"error\": \"not_logged_in\"})\n    if self.server.fixed and self.headers.get(\"Origin\") != self.server.site:\n        return self.reply(403, {\"error\": \"csrf_check_failed\"})\n    # HOLE session_csrf_missing: a form on any other website can send this for the user.\n    self.reply(200, {\"status\": \"email_changed\"})"
       }
     },
     {
       "probe_id": "session_logout_invalidation",
+      "result": "FAIL",
       "severity": "HIGH",
-      "title": "Session Logout Invalidation Failure",
-      "explanation": "The server failed to invalidate the session ID server-side upon logout, allowing the pre-logout session cookie to be replayed post-logout. This can be exploited by an attacker to access protected resources without proper authentication.",
-      "recommendation": "Modify the `session_logout` function to properly invalidate the session ID in the server session store, not just the client-side cookie. Ensure that the session ID is no longer valid after logout.",
-      "generated_by": "qwen2.5-coder-7b-instruct",
+      "title": "Logging out does not end the session",
+      "explanation": "The session still worked after logout. A stolen session cookie stays useful even when the user logs out.",
+      "recommendation": "Delete the session on the server at logout. Clearing the cookie in the browser is not enough.",
+      "generated_by": "built-in text",
       "affected_code": {
-        "file": "jarvis_auth.py",
+        "file": "demo/demo_server.py",
         "line_range": [
-          139,
-          146
+          186,
+          190
         ],
-        "snippet": "def session_logout(headers: dict) -> tuple[int, dict, bytes]:\n    # Issue: Only deletes cookie client-side without invalidating session ID in server session store\n    headers_out = {'Set-Cookie': 'session=deleted; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT'}\n    return 200, headers_out, b'{\"status\": \"logged_out\"}'"
+        "snippet": "def logout(self):\n    if self.server.fixed:\n        self.server.sessions.discard(self.session())\n    # HOLE session_logout_invalidation: only the browser forgets the session, the server does not.\n    self.reply(200, {\"status\": \"logged_out\"}, {\"Set-Cookie\": \"session=; Max-Age=0; Path=/\"})"
       }
     }
   ]

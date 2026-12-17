@@ -1,211 +1,101 @@
 #!/usr/bin/env python3
-"""IFF Sentinel — AI Analysis Layer
+"""Turns the results of the probe engine into report.json, with an explanation and a fix for every failed check.
 
-Processes probe_results.json and optional snippet_map.json to generate report.json
-via a local offline model (Qwen2.5-Coder-7B-Instruct).
+Whether a check passed is decided by the probe engine, never by the AI model.
 """
 
 import argparse
 import json
-import os
 import sys
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from pathlib import Path
+from textwrap import dedent
 
-from model_runner import LocalModelRunner
-from parser import assemble_finding, build_fallback_finding, parse_finding_json
+from findings import build_finding
+from model import DEFAULT_ENDPOINT, DEFAULT_MODEL, ModelError, ModelOffline, check_local, explain
 
-PROBE_CAVEATS: Dict[str, str] = {
-    "oauth_state_replay": (
-        "Analysis Note: This black-box probe cannot fully isolate state-parameter validation from "
-        "authorization-code single-use enforcement. Describe the finding as callback-replay-related "
-        "rather than attributing it specifically to state parameter weakness."
-    ),
-    "oauth_id_token_validation": (
-        "Analysis Note: PASS assumes the validation endpoint is functioning normally."
-    ),
-}
+SNIPPET_LINES = 40
 
 
-def load_json_file(path: str) -> Any:
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"File not found: {path}")
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+def load_snippet(entry, source):
+    """Reads the code for a check from the source folder, so it always matches what is really there."""
+    root = Path(source).resolve()
+    path = (root / entry["file"]).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise ValueError(f"{entry['file']} is not in {root}")
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    start = next((i for i, line in enumerate(lines) if entry["find"] in line), None)
+    if start is None:
+        raise ValueError(f"'{entry['find']}' is not in {entry['file']}")
+    part = lines[start : start + min(int(entry.get("lines", 15)), SNIPPET_LINES)]
+    while part and not part[-1].strip():
+        part.pop()
+    return {"file": entry["file"], "line_range": [start + 1, start + len(part)], "snippet": dedent("\n".join(part))}
 
 
-def load_prompt_template(template_path: Optional[str] = None) -> str:
-    if template_path is None:
-        script_dir = os.path.dirname(os.path.abspath(__file__))
-        template_path = os.path.join(script_dir, "prompts", "report_template.txt")
-    with open(template_path, "r", encoding="utf-8") as f:
-        return f.read()
-
-
-def format_probe_prompt(
-    template: str,
-    probe: Dict[str, Any],
-    snippet_info: Optional[Dict[str, Any]],
-) -> str:
-    probe_json = json.dumps(probe, indent=2)
-    snippet_str = json.dumps(snippet_info, indent=2) if snippet_info else "None provided."
-    caveat_str = PROBE_CAVEATS.get(probe.get("id", ""), "None.")
-
-    return (
-        template.replace("{probe_json}", probe_json)
-        .replace("{snippet_or_none}", snippet_str)
-        .replace("{caveats_or_none}", caveat_str)
-    )
-
-
-def compute_summary(probes: List[Dict[str, Any]]) -> Dict[str, int]:
-    """Deterministically computes the summary counts from probe results."""
-    total = len(probes)
-    passed = sum(1 for p in probes if p.get("result") == "PASS")
-    failed = sum(1 for p in probes if p.get("result") == "FAIL")
-    errors = sum(1 for p in probes if p.get("result") == "ERROR")
-
-    return {
-        "total_probes": total,
-        "passed": passed,
-        "failed": failed,
-        "errors": errors,
-    }
-
-
-def map_model_id_to_provenance(model_id: str) -> str:
-    """Strictly maps the HTTP response's self-reported model ID to a Contract 2 provenance tag."""
-    mid = (model_id or "").lower()
-    if "mock" in mid:
-        return "mock-fixture"
-    if "qwen" in mid or "llama" in mid or mid.endswith(".gguf"):
-        return "qwen2.5-coder-7b-instruct"
-    return mid if mid else "unknown"
-
-
-def analyze_probe(
-    runner: LocalModelRunner,
-    template: str,
-    probe: Dict[str, Any],
-    snippet_info: Optional[Dict[str, Any]],
-) -> Dict[str, Any]:
-    """Runs a single probe through the local model with single-attempt retry and guaranteed fallback."""
-    prompt = format_probe_prompt(template, probe, snippet_info)
-
-    # First attempt: invoke endpoint and extract response + self-reported model ID
-    try:
-        raw_response, self_reported_model = runner.generate_with_meta(prompt)
-        provenance = map_model_id_to_provenance(self_reported_model)
-        parsed_finding, error_msg = parse_finding_json(raw_response)
-    except Exception as e:
-        raw_response, self_reported_model = "", "unknown"
-        provenance = "fallback-template"
-        parsed_finding, error_msg = None, str(e)
-
-    if parsed_finding is not None:
-        return assemble_finding(probe, parsed_finding, snippet_info, generated_by=provenance)
-
-    # Single-attempt retry with explicit correction instruction
-    retry_prompt = (
-        f"{prompt}\n\n"
-        f"Correction Note: Your previous response was not valid JSON ({error_msg}). "
-        f"Return ONLY a valid JSON object matching the schema with 'title', 'explanation', and 'recommendation'. "
-        f"Do NOT include any markdown code fences or conversational text."
-    )
-
-    try:
-        raw_retry_response, retry_model = runner.generate_with_meta(retry_prompt)
-        retry_provenance = map_model_id_to_provenance(retry_model)
-        retry_finding, _ = parse_finding_json(raw_retry_response)
-        if retry_finding is not None:
-            return assemble_finding(probe, retry_finding, snippet_info, generated_by=retry_provenance)
-    except Exception:
-        pass
-
-    # Guaranteed fallback: never drop a FAIL / ERROR finding
-    return build_fallback_finding(probe, snippet_info)
-
-
-def run_analysis(
-    probes_path: str,
-    snippets_path: Optional[str],
-    out_path: str,
-    endpoint: str = "http://127.0.0.1:8080/v1/chat/completions",
-    mock_generator: Optional[callable] = None,
-) -> Dict[str, Any]:
-    probe_data = load_json_file(probes_path)
-    snippet_map = load_json_file(snippets_path) if snippets_path and os.path.exists(snippets_path) else {}
-
-    probes = probe_data.get("probes", [])
-    summary = compute_summary(probes)
-    template = load_prompt_template()
-
-    runner = LocalModelRunner(endpoint=endpoint, mock_response_generator=mock_generator)
-
+def analyze(results, snippets=None, source=".", endpoint=DEFAULT_ENDPOINT, model=DEFAULT_MODEL, use_ai=True, log=print):
+    if use_ai:
+        check_local(endpoint)
     findings = []
-    for probe in probes:
-        result_status = probe.get("result")
-        # Only analyze FAIL and ERROR probes; skip PASS per spec
-        if result_status in ("FAIL", "ERROR"):
-            probe_id = probe.get("id", "")
-            snippet_info = snippet_map.get(probe_id)
-            finding = analyze_probe(runner, template, probe, snippet_info)
-            findings.append(finding)
+    for probe in results["probes"]:
+        if probe["result"] == "PASS":
+            continue
+        snippet = ai = None
+        if probe["result"] == "FAIL":
+            if probe["id"] in (snippets or {}):
+                try:
+                    snippet = load_snippet(snippets[probe["id"]], source)
+                except (ValueError, KeyError, TypeError) as e:
+                    log(f"  No code for {probe['id']}: {e}")
+            if use_ai:
+                try:
+                    ai = explain(probe, snippet, endpoint, model)
+                except ModelOffline:
+                    log(f"  No model is running at {endpoint}. Using the built-in explanations.")
+                    use_ai = False
+                except ModelError as e:
+                    log(f"  The model could not explain {probe['id']}: {e}. Using the built-in text.")
+        findings.append(build_finding(probe, snippet, ai))
+        log(f"  {probe['id']:<34}{probe['result']:<7}{findings[-1]['generated_by']}")
 
-    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    report: Dict[str, Any] = {
-        "run_id": probe_data.get("run_id", "unknown_run"),
-        "target": probe_data.get("target", "unknown_target"),
-        "git_ref": probe_data.get("git_ref", "unknown_git_ref"),
-        "timestamp": now_iso,
-        "summary": summary,
+    count = [p["result"] for p in results["probes"]].count
+    return {
+        "run_id": results["run_id"],
+        "target": results["target"],
+        "git_ref": results["git_ref"],
+        "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "summary": {
+            "total_probes": len(results["probes"]),
+            "passed": count("PASS"),
+            "failed": count("FAIL"),
+            "errors": count("ERROR"),
+        },
+        "probes": [{"id": p["id"], "result": p["result"]} for p in results["probes"]],
         "findings": findings,
     }
 
-    out_dir = os.path.dirname(out_path)
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
 
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(report, f, indent=2)
-
-    return report
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description="IFF Sentinel AI Analysis Layer (Local Model)")
-    parser.add_argument("--probes", required=True, help="Path to probe_results.json")
-    parser.add_argument("--snippets", default=None, help="Path to snippet_map.json (optional)")
-    parser.add_argument("--out", default="report.json", help="Output path for report.json (default: report.json)")
-    parser.add_argument("--endpoint", default="http://127.0.0.1:8080/v1/chat/completions", help="Local model endpoint")
-
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--probes", required=True, help="results file of the probe engine")
+    parser.add_argument("--out", default="report.json")
+    parser.add_argument("--snippets", help="file that says which code belongs to which check")
+    parser.add_argument("--source", default=".", help="folder with the code of the tested server")
+    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT, help="must be on this computer")
+    parser.add_argument("--no-ai", action="store_true", help="use only the built-in explanations")
     args = parser.parse_args()
-
-    print("=== IFF Sentinel AI Analysis Layer ===")
-    print(f"Probes   : {args.probes}")
-    print(f"Snippets : {args.snippets}")
-    print(f"Output   : {args.out}")
-    print(f"Endpoint : {args.endpoint}")
-
     try:
-        report = run_analysis(
-            probes_path=args.probes,
-            snippets_path=args.snippets,
-            out_path=args.out,
-            endpoint=args.endpoint,
-        )
-        print("\n=== Analysis Complete ===")
-        print(f"Total Probes : {report['summary']['total_probes']}")
-        print(f"Passed       : {report['summary']['passed']}")
-        print(f"Failed       : {report['summary']['failed']}")
-        print(f"Errors       : {report['summary']['errors']}")
-        print(f"Findings Gen : {len(report['findings'])}")
-        print(f"Saved Report : {args.out}")
-        return 0
-    except Exception as e:
-        print(f"\n[ERROR] Analysis failed: {e}", file=sys.stderr)
-        return 1
+        results = json.loads(Path(args.probes).read_text(encoding="utf-8"))
+        snippets = json.loads(Path(args.snippets).read_text(encoding="utf-8")) if args.snippets else None
+        report = analyze(results, snippets, args.source, args.endpoint, args.model, not args.no_ai)
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"[ERROR] {e or type(e).__name__}", file=sys.stderr)
+        return 2
+    print(f"Report: {args.out}")
+    return 0
 
 
 if __name__ == "__main__":

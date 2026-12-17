@@ -1,281 +1,145 @@
-<div align="center">
+# IFF Sentinel
 
-# 🛡️ IFF Sentinel
+[![Tests](https://github.com/muhammadabuzarqureshi/IFF-Sentinel/actions/workflows/tests.yml/badge.svg)](https://github.com/muhammadabuzarqureshi/IFF-Sentinel/actions/workflows/tests.yml)
 
-### **Automated Authentication Security Testing & Offline AI Vulnerability Analysis**
+IFF Sentinel attacks your own login server the way a real attacker would, and tells you what gets through. It sends 14 attacks against OAuth logins, API keys and sessions. An AI model on your own computer can then explain every problem and how to fix it.
 
-> *"The automated version of the adversarial second-opinion review a security-minded developer would give an AI agent's auth code — before it ships."*
+The name comes from "identify friend or foe", the radio question that aircraft must answer. Code can look right and pass its tests and still let the wrong person in. So Sentinel does not read your code. It asks the running server.
 
----
+![The report viewer with the demo report](docs/viewer.png)
 
-[![Rust 1.80+](https://img.shields.io/badge/Rust-1.80%2B-orange.svg?style=for-the-badge&logo=rust)](https://www.rust-lang.org/)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg?style=for-the-badge&logo=python)](https://www.python.org/)
-[![Qwen2.5-Coder-7B](https://img.shields.io/badge/Model-Qwen2.5--Coder--7B-purple.svg?style=for-the-badge)](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF)
-[![Privacy 100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline%20Local-green.svg?style=for-the-badge)](docs/AI_ANALYSIS.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
+## Try it
 
-</div>
+You need [Rust](https://rustup.rs) 1.88 or newer and [Python](https://www.python.org) 3.11 or newer. There are no Python packages to install.
 
----
-
-## 📑 Table of Contents
-- [🎯 Why the Name: "Identify Friend or Foe" (IFF)](#-why-the-name-identify-friend-or-foe-iff)
-- [🚨 The Problem: The AI Authentication Blind Spot](#-the-problem-the-ai-authentication-blind-spot)
-- [💡 The Solution: Three Decoupled Parts](#-the-solution-three-decoupled-parts)
-- [🏗️ System Architecture & Data Flow](#️-system-architecture--data-flow)
-- [⚔️ The 14 Attack Vectors Matrix](#️-the-14-attack-vectors-matrix)
-- [📊 Interactive Visualizer (2D & 3D Topology)](#-interactive-visualizer-2d--3d-topology)
-- [🚀 Quickstart & Reproduction](#-quickstart--reproduction)
-- [📦 Multi-Format Deliverables Suite](#-multi-format-deliverables-suite)
-- [⚖️ Authorial Ownership & Verification](#️-authorial-ownership--verification)
-- [🛠️ Known Environment Notes & Linker Fix](#️-known-environment-notes--linker-fix)
-
----
-
-## 🎯 Why the Name: "Identify Friend or Foe" (IFF)
-
-```
-        ┌───────────────────────────────────────────────────────────┐
-        │                 IDENTIFY FRIEND OR FOE (IFF)              │
-        │                                                           │
-        │   Passive Syntax Scan        Active Adversarial Probing   │
-        │   ┌─────────────────────┐    ┌────────────────────────┐   │
-        │   │ "Code syntax looks  │ vs │ "Send replayed state,  │   │
-        │   │  clean and passes   │    │  stripped PKCE, and    │   │
-        │   │  unit tests."       │    │  forged ID tokens to   │   │
-        │   │                     │    │  observe runtime HTTP  │   │
-        │   │ ❌ Misses State Bug │    │  server decisions."    │   │
-        │   └─────────────────────┘    │                        │   │
-        │                              │ ✅ Proves Friend vs Foe│   │
-        │                              └────────────────────────┘   │
-        └───────────────────────────────────────────────────────────┘
+```bash
+git clone https://github.com/muhammadabuzarqureshi/IFF-Sentinel
+cd IFF-Sentinel
+python cli/sentinel.py demo
 ```
 
-**"IFF"** is an aviation and defense term for systems that **actively challenge an unknown contact** to determine whether it is friendly or hostile, rather than passively observing it.
+This starts a small demo server with 10 security holes, tests it, then tests the same server with the holes closed:
 
-That is the exact technical metaphor behind this project:
-- **Traditional AST Scanners**: Only inspect static syntax keywords and structure (passive observation).
-- **IFF Sentinel**: Actively fires adversarial runtime HTTP requests at a *running* implementation and evaluates whether the system accurately tells *friend from foe*:
-  - A legitimate authorization callback vs. a **replayed OAuth state**.
-  - A genuine token request vs. a **stripped PKCE code_verifier**.
-  - A valid OIDC ID token vs. a **tampered / unverified signature**.
-  - A properly scoped API key vs. an **escalated mutating write action**.
-  - An active session vs. a **stolen cookie replayed after logout**.
+| Demo server | Passed | Failed |
+|---|---|---|
+| With 10 holes | 4 | 10 |
+| Holes closed | 14 | 0 |
 
-**"Sentinel"** adds the automated watchguard and protective verification layer on top.
+The same run is repeated on Windows, macOS and Linux after every change to this repository. Every hole is marked in [demo/demo_server.py](demo/demo_server.py).
 
----
+To see the results, open [visualizer/index.html](visualizer/index.html) in your browser. It starts with the demo report, and you can open your own `report.json`.
 
-## 🚨 The Problem: The AI Authentication Blind Spot
+## Test your own server
 
-AI coding agents now generate large amounts of authentication code — OAuth flows, API key handling, session management — quickly and confidently. But that code can look completely correct while containing subtle, dangerous security gaps:
+1. Copy [demo/demo_target.toml](demo/demo_target.toml) and fill in the addresses and a test account. [docs/CONFIG.md](docs/CONFIG.md) explains every setting.
+2. Start your server.
+3. Run:
 
-```
-  AI Coding Agent Prompt ──► Clean Generated Python/JS Auth Handler ──► Passes Linter & Unit Tests
-                                                                                  │
-                                                                                  ▼
-                                                                     Ships Silently to Production
-                                                                                  │
-   [ Attack Vector ] ◄────────────────────────────────────────────────────────────┘
-         │
-         ├── 1. Missing OAuth State Check ──► Account Takeover via Callback Replay
-         ├── 2. Optional PKCE Verifier   ──► Code Interception & Token Theft
-         ├── 3. Unrotated Refresh Tokens ──► Permanent Persistent Backdoor
-         └── 4. Stale Session on Logout  ──► Replay Attacks After User Sign-Out
+```bash
+python cli/sentinel.py run --target-config my_target.toml
 ```
 
-> [!WARNING]
-> **Grounded in Reality**: These bugs don't fail loudly in automated tests; they fail quietly in production against a real attacker. Grounded in real-world incidents where AI-generated OAuth code passed standard unit tests and linters, yet shipped critical logic vulnerabilities that had to be caught and patched manually.
+> **Only test systems that you own or have permission to test.** The checks log in, change the email of the test account, send a write request and send a fast burst of requests. Use a test server, not your live one. Sentinel refuses addresses that are not on your computer unless you add `--allow-remote`.
 
----
+### Before and after a change
 
-## 💡 The Solution: Three Decoupled Parts
+`compare` tests two commits of a Git repository. It works in temporary copies, so your branch and your open changes are not touched.
 
-```
-┌───────────────────────────────────────────────────────────────────────────────────────────┐
-│                                   IFF SENTINEL SUITE                                      │
-├────────────────────────────┬─────────────────────────────┬────────────────────────────────┤
-│ 1. Deterministic Rust Core │ 2. Offline Local GPU AI     │ 3. Interactive Visualizer      │
-├────────────────────────────┼─────────────────────────────┼────────────────────────────────┤
-│ • 14 Active HTTP Probes    │ • Qwen2.5-Coder-7B (Local)  │ • Zero-Dependency HTML5 / SVG   │
-│ • Panic Isolation & Safety │ • 100% Offline Loopback     │ • Live Before / After Toggle   │
-│ • Emits Contract 1 JSON    │ • Explains WHY & HOW to fix │ • 3D Spatial Network Topology  │
-│ • Zero External Dep        │ • Emits Contract 2 JSON     │ • Copy-Paste Remediation Drawer│
-└────────────────────────────┴─────────────────────────────┴────────────────────────────────┘
+```bash
+python cli/sentinel.py compare --repo ../my-app --before v1.0 --after main \
+    --setup-cmd "npm ci" --run-cmd "node server.js" --target-config my_target.toml
 ```
 
----
+### In a build pipeline
 
-## 🏗️ System Architecture & Data Flow
+| Exit code | Meaning |
+|---|---|
+| 0 | All checks passed |
+| 1 | At least one check failed |
+| 2 | Something could not be checked, or there was an error |
+
+## The 14 checks
+
+| Group | Check | Severity | The question |
+|---|---|---|---|
+| OAuth | `oauth_state_replay` | High | Can a login callback be used twice? |
+| | `oauth_pkce_stripping` | High | Can a code be exchanged without the right PKCE verifier? |
+| | `oauth_redirect_uri_manipulation` | High | Are unknown redirect addresses refused? |
+| | `oauth_token_leakage_referrer` | Medium | Can the code in the callback address reach other sites? |
+| | `oauth_refresh_token_reuse` | High | Can an old refresh token be used again? |
+| | `oauth_id_token_validation` | High | Are changed ID tokens refused? |
+| API keys | `api_key_scope_escalation` | High | Can a read-only key write? |
+| | `api_key_entropy_check` | Medium | Is the key hard to guess? |
+| | `api_key_error_leakage` | Low | Do errors reveal internal details? |
+| | `api_key_rate_limiting` | Medium | Are fast bursts of requests slowed down? |
+| Sessions | `session_fixation` | High | Does login replace a session that an attacker planted? |
+| | `session_csrf_missing` | High | Can another website change data for a logged-in user? |
+| | `session_token_entropy` | Medium | Is the session ID hard to guess? |
+| | `session_logout_invalidation` | High | Does logout really end the session? |
+
+[docs/PROBES.md](docs/PROBES.md) says exactly what each check sends and when it passes.
+
+## What a result means
+
+- **PASS**: a normal request worked, and the attack was clearly refused.
+- **FAIL**: the attack worked.
+- **ERROR**: Sentinel could not tell. The server may be down, or the target file may be wrong. This is never counted as a pass.
+
+A server that answers "404 not found", "500 error" or "200 OK" to everything gets no PASS for any check that contacts it. The tests make sure of that.
+
+A clean report is not proof that your login is safe. These are 14 common mistakes, not all of them. Sentinel does not look for SQL injection, weak passwords or anything else outside this list.
+
+## The AI part
+
+The AI model does not decide anything. The Rust program decides whether a check passed. The model only explains why a failed check matters and how to fix it, and the report names the model that wrote the text. AI text can be wrong, so read it like advice from a colleague.
+
+To use it, install [Ollama](https://ollama.com) and get a model:
+
+```bash
+ollama pull qwen2.5-coder:7b
+```
+
+Sentinel finds Ollama by itself. Use `--model` for another model, or `--endpoint` for another program with the same API, for example `llama-server`. Only addresses on your own computer are accepted, so your results and code stay there.
+
+No model? Then the report uses built-in explanations. `--no-ai` always does that.
+
+## How it works
 
 ```mermaid
-graph TD
-    subgraph TargetApp["1. Target Auth Service (e.g. jarvis_auth.py:8085)"]
-        Server["Live HTTP Endpoints<br>(/oauth/callback, /oauth/token, /api/v1/data, /auth/logout)"]
-    end
-
-    subgraph Layer1["Layer 1: Rust Probe Engine"]
-        Config["target.toml"] --> ProbeEngine["probe-engine.exe<br>(Deterministic Runner)"]
-        ProbeEngine -- "14 Adversarial Requests" --> Server
-        Server -- "Status / Headers / Body" --> ProbeEngine
-        ProbeEngine --> Contract1["probe_results.json<br>(Contract 1)"]
-    end
-
-    subgraph Layer2["Layer 2: Offline AI Analysis Layer"]
-        Contract1 --> Analyzer["analyze.py"]
-        SnippetMap["snippet_map.json"] --> Analyzer
-        Analyzer -- "Evidence + Source Snippet" --> LocalLLM["llama-server.exe<br>(Qwen2.5-Coder-7B on GPU @ 127.0.0.1:8080)"]
-        LocalLLM -- "Structured Finding JSON" --> Analyzer
-        Analyzer --> Contract2["report.json<br>(Contract 2)"]
-    end
-
-    subgraph Layer3["Layer 3: Interactive Visualizer"]
-        Contract2 --> Visualizer["visualizer/index.html<br>(2D SVG Flow Diagram & 3D Spatial Topology)"]
-    end
+flowchart LR
+    T[target file] --> E[probe engine<br>Rust]
+    E <-->|14 attacks| S[your server]
+    E --> R[probe_results.json]
+    R --> A[analysis<br>Python]
+    M[AI model on<br>your computer] <--> A
+    A --> J[report.json]
+    J --> V[report viewer<br>in the browser]
 ```
 
----
+| Folder | What is in it |
+|---|---|
+| `probe-engine/` | The 14 checks |
+| `analysis-layer/` | Writes the report and talks to the AI model |
+| `cli/` | The `sentinel.py` command |
+| `visualizer/` | The report viewer, plain HTML and JavaScript |
+| `demo/` | The demo server and its saved results |
+| `tests/` | Tests for everything except the engine, which has its own |
 
-## ⚔️ The 14 Attack Vectors Matrix
+Passwords, keys, codes and tokens are hidden or cut in the results, so a report can be shared. Look through it once before you do.
 
-| Category | Probe ID | Severity | Threat Model & Exploitation Mechanism |
-|---|---|:---:|---|
-| **OAuth 2.0 / OIDC** | `oauth_state_replay` | `HIGH` | Replay of authorization callback parameters without state nonce check. |
-| | `oauth_pkce_stripping` | `HIGH` | Token exchange executed with `code_verifier` parameter stripped. |
-| | `oauth_redirect_uri_manipulation` | `HIGH` | Acceptance of unregistered / open redirect URIs. |
-| | `oauth_token_leakage_referrer` | `MEDIUM` | Sensitive token / code exposure in URL parameters leaking via `Referer` headers. |
-| | `oauth_refresh_token_reuse` | `HIGH` | Replay of previously rotated refresh tokens across token families. |
-| | `oauth_id_token_validation` | `HIGH` | Tampered ID token / unverified signature validation bypass. |
-| **API Keys** | `api_key_scope_escalation` | `HIGH` | Read-only API keys executing protected mutating write operations. |
-| | `api_key_entropy_check` | `MEDIUM` | Low Shannon entropy / predictable API key strings. |
-| | `api_key_rate_limiting` | `MEDIUM` | Missing burst rate limiting on API gateway endpoints. |
-| | `api_key_error_leakage` | `LOW` | Stack trace / internal secret disclosure on malformed keys. |
-| **Session Security** | `session_fixation` | `HIGH` | Session identifier preservation across the login boundary. |
-| | `session_csrf_missing` | `HIGH` | State-changing operations permitted without anti-CSRF tokens. |
-| | `session_token_entropy` | `MEDIUM` | Sequential / low-entropy session cookie generation. |
-| | `session_logout_invalidation` | `HIGH` | Replay of session cookies after logout revocation. |
-
----
-
-## 📊 Interactive Visualizer (2D & 3D Topology)
-
-The visualizer ([`visualizer/index.html`](visualizer/index.html)) is a single-file, zero-dependency application that runs in any modern browser:
-
-```
-┌─────────────────────────────────────────────────────────────────────────────────────────────┐
-│  [ Before (Vulnerable: 5d0f265) ]  ◄── LIVE TOGGLE ──►  [ After (Patched: 3bf3e19) ]        │
-├─────────────────────────────────────────────────────────────────────────────────────────────┤
-│                                                                                             │
-│   [ 1. Authorize ] ──► [ 2. Callback ] ──► [ 3. Token Exchange ] ──► [ 4. ID Token Verify ]  │
-│        (PASS)              (FAIL)                  (FAIL)                    (FAIL)         │
-│                              │                                                              │
-│                              ▼ (Click Node)                                                 │
-│   ┌─────────────────────────────────────────────────────────────────────────────────────┐   │
-│   │ 🔴 Finding: OAuth Callback Replayed [HIGH SEVERITY]                                 │   │
-│   │ • Exploitability: Replaying valid code/state allows unauthorized session takeover.  │   │
-│   │ • Remediation: Validate incoming state parameter against Redis session cache.       │   │
-│   │ • Affected Code: jarvis_auth.py (Lines 45–56)                                       │   │
-│   └─────────────────────────────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-- **2D Flow Diagram**: Stage nodes color-coded with real-time finding badges.
-- **Side Drawer**: Exploit explanation, severity badge, and copy-paste remediation code.
-- **3D Topology Canvas**: Perspective spatial cluster demonstrating multi-vector attack surface.
-
----
-
-## 🚀 Quickstart & Reproduction
-
-### 1. Prerequisites
-- **Rust Toolchain**: `cargo` & `rustc` (1.80+)
-- **Python**: 3.10+ (`pip install -r requirements.txt`)
-- **Local Model Runner**: `llama-server.exe` with `qwen2.5-coder-7b-instruct-q4_k_m.gguf`
-
-### 2. Build Probe Engine
-```bash
-cd probe-engine
-cargo build --release
-cd ..
-```
-
-### 3. Start Local Inference Server (100% Offline GPU)
-```bash
-llama-server.exe -m models/qwen2.5-coder-7b-instruct-q4_k_m.gguf --port 8080 -ngl 33 --host 127.0.0.1 -c 4096
-```
-
-### 4. Run End-to-End Pipeline
-```powershell
-# Windows (PowerShell)
-powershell -ExecutionPolicy Bypass -File cli/sentinel.ps1 -TargetConfig demo/demo_target.toml -Snippets config/snippet_map.json -OutDir ./run-output
-```
+## Run the tests
 
 ```bash
-# Linux / macOS (Bash)
-./cli/sentinel.sh --target-config demo/demo_target.toml --snippets config/snippet_map.json --out-dir ./run-output
+cargo test --manifest-path probe-engine/Cargo.toml
+python -m unittest discover -s tests
 ```
 
-**Automated Git Checkout & Verification:**
-```bash
-python cli/sentinel_git.py --repo jarvis-ai-system --before-ref 5d0f265 --after-ref 3bf3e19 --run-cmd "python jarvis_auth.py --port 8085"
-```
+The viewer tests need a browser: `pip install playwright` and `playwright install chromium`. Without it they are skipped.
 
-### 5. Open Interactive Visualizer
-```bash
-python -m http.server 8088 --directory visualizer
-# Open browser at http://localhost:8088/index.html
-```
+## About version 1.0
 
----
+Version 1.0 was a hackathon entry. Its video, slides and paper are kept in the [v1.0.0 release](https://github.com/muhammadabuzarqureshi/IFF-Sentinel/releases/tag/v1.0.0). They describe a test of two Jarvis commits that are not public, so nobody else can repeat it. Version 1.1 replaces that with the demo above, which anyone can run. It also fixes checks in 1.0 that could pass without testing anything.
 
-## 📦 Multi-Format Deliverables Suite
+## License
 
-All documentation is available in industry-standard formats under [`docs/`](docs/):
-
-| Deliverable | Format | File Path |
-|---|:---:|---|
-| **Pitch Deck (PowerPoint)** | `.pptx` | [`docs/pitch_deck.pptx`](docs/pitch_deck.pptx) |
-| **Pitch Deck (PDF)** | `.pdf` | [`docs/pitch_deck.pdf`](docs/pitch_deck.pdf) |
-| **Pitch Deck (Marp Source)** | `.md` | [`docs/pitch_deck.marp.md`](docs/pitch_deck.marp.md) |
-| **Technical Whitepaper (Word)** | `.docx` | [`docs/technical_whitepaper.docx`](docs/technical_whitepaper.docx) |
-| **Technical Whitepaper (PDF)** | `.pdf` | [`docs/technical_whitepaper.pdf`](docs/technical_whitepaper.pdf) |
-| **Technical Whitepaper (HTML)** | `.html` | [`docs/technical_whitepaper.html`](docs/technical_whitepaper.html) |
-| **Architecture Specification** | `.md` | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
-| **14 Probes Threat Catalog** | `.md` | [`docs/PROBES.md`](docs/PROBES.md) |
-| **Local AI Analysis Specification** | `.md` | [`docs/AI_ANALYSIS.md`](docs/AI_ANALYSIS.md) |
-| **Setup & Linker Guide** | `.md` | [`docs/SETUP.md`](docs/SETUP.md) |
-| **Configuration Reference** | `.md` | [`docs/CONFIG_REFERENCE.md`](docs/CONFIG_REFERENCE.md) |
-| **Demo Video Script & Shot List** | `.md` | [`docs/demo_video_script.md`](docs/demo_video_script.md) |
-
----
-
-## ⚖️ Authorial Ownership & Verification
-
-The demonstration and benchmark target for IFF Sentinel is **J.A.R.V.I.S. AI System** ([`jarvis-ai-system`](https://github.com/aimuhammadabuzarqureshi-cloud/jarvis-ai-system)), an original open-source project created and owned by **Muhammad Abuzar Qureshi**. 
-
-All live probes, Git history verification, and vulnerability analyses were conducted with full authorial authorization and legal ownership. Zero third-party proprietary systems, unauthorized repositories, or external credentials were accessed.
-
-### Verified Benchmark Provenance:
-- **Pre-Fix Vulnerable Commit (`5d0f265`)**: 14 Probes $\rightarrow$ **4 Passed, 10 Failed** $\rightarrow$ 10 Findings generated by `qwen2.5-coder-7b-instruct`.
-- **Post-Fix Patched Commit (`3bf3e19`)**: 14 Probes $\rightarrow$ **14 Passed, 0 Failed** $\rightarrow$ 100% Clean architecture.
-
----
-
-## 🛠️ Known Environment Notes & Linker Fix
-
-### Windows Rust Toolchain Linker Fix (`link.exe` not found)
-On Windows environments without full Visual Studio C++ desktop build tools, `cargo build` may fail with `LINK : fatal error LNK1104 / link.exe not found`.
-
-**Resolution**: Place portable GCC tools (such as [w64devkit](https://github.com/skeeto/w64devkit)) on your `PATH`:
-```powershell
-$env:PATH = "D:\hackathon\toolchain\w64devkit\bin;" + $env:PATH
-cargo build --release
-```
-
----
-
-<div align="center">
-
-**IFF Sentinel** • Created by [Muhammad Abuzar Qureshi](https://github.com/aimuhammadabuzarqureshi-cloud) • Released under the [MIT License](LICENSE)
-
-</div>
+[MIT](LICENSE), by Muhammad Abu Zar Qureshi.

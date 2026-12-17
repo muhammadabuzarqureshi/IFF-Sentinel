@@ -1,13 +1,71 @@
 {
-  "run_id": "8514732b-de11-4a2e-9039-3da320789448",
+  "run_id": "f920a22f-de1f-4684-97b5-504dd03957c8",
   "target": "http://127.0.0.1:8085",
-  "git_ref": "3bf3e19",
-  "timestamp": "2026-08-20T14:24:49Z",
+  "git_ref": "demo-after",
+  "timestamp": "2026-12-17T07:02:07Z",
   "summary": {
     "total_probes": 14,
     "passed": 14,
     "failed": 0,
     "errors": 0
   },
+  "probes": [
+    {
+      "id": "oauth_state_replay",
+      "result": "PASS"
+    },
+    {
+      "id": "oauth_pkce_stripping",
+      "result": "PASS"
+    },
+    {
+      "id": "oauth_redirect_uri_manipulation",
+      "result": "PASS"
+    },
+    {
+      "id": "oauth_token_leakage_referrer",
+      "result": "PASS"
+    },
+    {
+      "id": "oauth_refresh_token_reuse",
+      "result": "PASS"
+    },
+    {
+      "id": "oauth_id_token_validation",
+      "result": "PASS"
+    },
+    {
+      "id": "api_key_scope_escalation",
+      "result": "PASS"
+    },
+    {
+      "id": "api_key_entropy_check",
+      "result": "PASS"
+    },
+    {
+      "id": "api_key_error_leakage",
+      "result": "PASS"
+    },
+    {
+      "id": "api_key_rate_limiting",
+      "result": "PASS"
+    },
+    {
+      "id": "session_fixation",
+      "result": "PASS"
+    },
+    {
+      "id": "session_csrf_missing",
+      "result": "PASS"
+    },
+    {
+      "id": "session_token_entropy",
+      "result": "PASS"
+    },
+    {
+      "id": "session_logout_invalidation",
+      "result": "PASS"
+    }
+  ],
   "findings": []
 }

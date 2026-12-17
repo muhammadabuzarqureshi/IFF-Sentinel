@@ -23,9 +23,6 @@ pub fn calculate_charset_size(s: &str) -> usize {
             }
         } else if c.is_ascii_digit() {
             has_digit = true;
-        } else if c.is_ascii_punctuation() {
-            has_special = true;
-            is_hex_only = false;
         } else {
             has_special = true;
             is_hex_only = false;
@@ -37,15 +34,24 @@ pub fn calculate_charset_size(s: &str) -> usize {
     }
 
     let mut size = 0;
-    if has_lower { size += 26; }
-    if has_upper { size += 26; }
-    if has_digit { size += 10; }
-    if has_special { size += 32; }
-    if size == 0 { size = 1; }
+    if has_lower {
+        size += 26;
+    }
+    if has_upper {
+        size += 26;
+    }
+    if has_digit {
+        size += 10;
+    }
+    if has_special {
+        size += 32;
+    }
+    if size == 0 {
+        size = 1;
+    }
     size
 }
 
-#[allow(dead_code)]
 pub fn calculate_shannon_entropy(s: &str) -> f64 {
     if s.is_empty() {
         return 0.0;
@@ -101,7 +107,7 @@ pub fn is_weak_pattern(s: &str) -> Option<&'static str> {
 
     // Check sequential ASCII sequences
     let bytes = s.as_bytes();
-    let is_sequential = bytes.windows(2).all(|w| w[1] == w[0] + 1);
+    let is_sequential = bytes.windows(2).all(|w| w[1] == w[0].wrapping_add(1));
     if is_sequential {
         return Some("Sequential ascending character pattern");
     }
@@ -128,13 +134,19 @@ pub fn evaluate_token_entropy(token: &str) -> (ResultStatus, f64, String) {
         (
             ResultStatus::Pass,
             effective_bits,
-            format!("Sufficient entropy: {:.1} bits (threshold: >= {:.1} bits)", effective_bits, MIN_ENTROPY_BITS),
+            format!(
+                "Sufficient entropy: {:.1} bits (threshold: >= {:.1} bits)",
+                effective_bits, MIN_ENTROPY_BITS
+            ),
         )
     } else {
         (
             ResultStatus::Fail,
             effective_bits,
-            format!("Insufficient entropy: {:.1} bits (threshold: >= {:.1} bits)", effective_bits, MIN_ENTROPY_BITS),
+            format!(
+                "Insufficient entropy: {:.1} bits (threshold: >= {:.1} bits)",
+                effective_bits, MIN_ENTROPY_BITS
+            ),
         )
     }
 }

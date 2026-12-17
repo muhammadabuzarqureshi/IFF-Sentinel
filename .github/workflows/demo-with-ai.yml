@@ -1,0 +1,47 @@
+# Runs the demo with a real AI model and keeps the reports for download.
+# Start it by hand to make the reports in demo/ again with a bigger model.
+name: Demo with AI
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Name of the model in Ollama
+        default: qwen2.5-coder:7b
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      MODEL: ${{ inputs.model }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: curl -fsSL https://ollama.com/install.sh | sh
+      - run: ollama pull "$MODEL"
+      - run: python cli/sentinel.py demo --save --model "$MODEL"
+      - name: The model wrote most of the explanations
+        run: |
+          python - <<'EOF'
+          import json, os
+          findings = json.load(open("demo/before/report.json"))["findings"]
+          by_ai = sum(f["generated_by"] == os.environ["MODEL"] for f in findings)
+          print(f"{by_ai} of {len(findings)} explanations are from the model")
+          assert len(findings) == 10 and by_ai >= 8
+          EOF
+      - name: Show the reports
+        run: cat visualizer/demo-data.js

@@ -1,59 +1,18 @@
-# ==============================================================================
-# IFF Sentinel — Git Ignore Rules
-# ==============================================================================
-
-# Rust build artifacts
-probe-engine/target/
-**/target/
-Cargo.lock
-
-# Large Model Weights & GGUF binaries (Download instructions in docs/SETUP.md)
-models/*.gguf
-models/*.bin
-models/qwen*
-
-# Local LLM Binaries & Native Libraries
-llama-bin/
-*.exe
-*.dll
-
-# Audio Narration Generator & Large Audio WAV Files
-generate_audio_narration.py
-*.wav
-**/audio/
-docs/audio/
-visualizer/audio/
-
-# Separate Target Repositories (Cloned on demand by sentinel_git.py)
-jarvis-ai-system/
-
-# Python artifacts
+# Build output
+target/
 __pycache__/
 *.py[cod]
-*$py.class
 .venv/
-env/
 venv/
-*.egg-info/
-dist/
-build/
+.ruff_cache/
 
-# Runtime Logs & Temporary Output
-*.log
-run-output/
-scratch/
-.system_generated/
-*.tmp
-test_*.json
-test_*.wav
+# Results of your own runs
+/run-output/
+/probe_results.json
+/report.json
 
-# OS specific
-.DS_Store
-Thumbs.db
-desktop.ini
-
-# IDE & Editor
+# Editors and systems
 .vscode/
 .idea/
-*.swp
-*.swo
+.DS_Store
+Thumbs.db

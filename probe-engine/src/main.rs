@@ -1,157 +1,106 @@
-mod config;
-mod entropy;
-mod http;
-mod oauth_driver;
-mod probes;
-mod report;
-
 use clap::Parser;
-use config::TargetConfig;
-use probes::api_key::{ApiKeyEntropyCheckProbe, ApiKeyErrorLeakageProbe, ApiKeyRateLimitingProbe, ApiKeyScopeEscalationProbe};
-use probes::oauth::{
-    OAuthIdTokenValidationProbe, OAuthPkceStrippingProbe, OAuthRedirectUriManipulationProbe,
-    OAuthRefreshTokenReuseProbe, OAuthStateReplayProbe, OAuthTokenLeakageReferrerProbe,
-};
-use probes::session::{SessionCsrfMissingProbe, SessionFixationProbe, SessionLogoutInvalidationProbe, SessionTokenEntropyProbe};
-use probes::{run_probe_safely, Probe};
-use report::{ProbeResults, ResultStatus};
+use probe_engine::config::TargetConfig;
+use probe_engine::http::build_http_client;
+use probe_engine::probes::{all_probes, run_probe};
+use probe_engine::report::{ProbeResults, ResultStatus};
+use std::error::Error;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+/// Sends 14 login and API key attacks to your own server and reports what it accepts.
+///
+/// Exit code: 0 all checks passed, 1 at least one failed, 2 something could not be checked.
 #[derive(Parser, Debug)]
-#[command(name = "probe-engine")]
-#[command(about = "IFF Sentinel — Deterministic Adversarial Auth Probe Engine", version = "0.1.0")]
+#[command(name = "probe-engine", version)]
 struct Args {
-    #[arg(long, default_value = "http://localhost", help = "Target base URL or primary endpoint")]
-    target: String,
-
-    #[arg(long, help = "Path to target.toml configuration file")]
+    /// The target file, for example demo/demo_target.toml
+    #[arg(long)]
     config: PathBuf,
 
-    #[arg(long, default_value = "probe_results.json", help = "Output path for probe results JSON contract")]
+    /// Where to write the results
+    #[arg(long, default_value = "probe_results.json")]
     out: PathBuf,
 
-    #[arg(long, help = "Optional category filter (oauth, api_key, session)")]
+    /// Run only one group: oauth, api_key or session
+    #[arg(long)]
     category: Option<String>,
 
-    #[arg(long, help = "Optional target git commit ref / SHA")]
+    /// Name of the target in the report (default: its address)
+    #[arg(long)]
+    target: Option<String>,
+
+    /// Git commit of the target, saved in the report
+    #[arg(long)]
     git_ref: Option<String>,
+
+    /// Allow a target that is not on this computer. Only test systems you are allowed to test.
+    #[arg(long)]
+    allow_remote: bool,
 }
 
+const ALL_PASSED: u8 = 0;
+const SOME_FAILED: u8 = 1;
+const NOT_CHECKED: u8 = 2;
+
 fn main() -> ExitCode {
-    let args = Args::parse();
-
-    let config = match TargetConfig::load_from_file(&args.config) {
-        Ok(c) => c,
+    match run(&Args::parse()) {
+        Ok(code) => ExitCode::from(code),
         Err(e) => {
-            eprintln!("[ERROR] Failed to load configuration: {}", e);
-            return ExitCode::FAILURE;
+            eprintln!("[ERROR] {e}");
+            ExitCode::from(NOT_CHECKED)
         }
-    };
+    }
+}
 
-    let target_str = if args.target != "http://localhost" {
-        args.target.clone()
-    } else {
-        // Derive target base URL from configuration endpoints
-        if let Some(oauth) = &config.oauth {
-            oauth.authorize_url.split("/oauth").next().unwrap_or("http://localhost").to_string()
-        } else if let Some(session) = &config.session {
-            session.login_url.split("/login").next().unwrap_or("http://localhost").to_string()
-        } else if let Some(api) = &config.api_key {
-            api.read_endpoint.split("/api").next().unwrap_or("http://localhost").to_string()
-        } else {
-            "http://localhost".to_string()
-        }
-    };
-
-    println!("=== IFF Sentinel Probe Engine ===");
-    println!("Target: {}", target_str);
-    println!("Config: {}", args.config.display());
-    println!("Output: {}", args.out.display());
-
-    if let Err(e) = config.validate_for_category(args.category.as_deref()) {
-        eprintln!("[ERROR] Configuration validation failed: {}", e);
-        return ExitCode::FAILURE;
+fn run(args: &Args) -> Result<u8, Box<dyn Error>> {
+    let config = TargetConfig::load_from_file(&args.config)?;
+    config.validate_for_category(args.category.as_deref())?;
+    if let (Some(url), false) = (config.first_remote_url(), args.allow_remote) {
+        return Err(format!(
+            "{url} is not on this computer. These checks attack the target. If you are allowed to test it, add --allow-remote"
+        )
+        .into());
     }
 
-    let client = match http::build_http_client(false) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("[ERROR] Failed to initialize HTTP engine: {}", e);
-            return ExitCode::FAILURE;
-        }
-    };
+    let target = args.target.clone().unwrap_or_else(|| origin(&config));
+    println!("IFF Sentinel {}\nTarget: {target}\n", env!("CARGO_PKG_VERSION"));
 
-    let all_probes: Vec<Box<dyn Probe>> = vec![
-        // OAuth (6 probes)
-        Box::new(OAuthStateReplayProbe),
-        Box::new(OAuthPkceStrippingProbe),
-        Box::new(OAuthRedirectUriManipulationProbe),
-        Box::new(OAuthTokenLeakageReferrerProbe),
-        Box::new(OAuthRefreshTokenReuseProbe),
-        Box::new(OAuthIdTokenValidationProbe),
-        // API Key (4 probes)
-        Box::new(ApiKeyScopeEscalationProbe),
-        Box::new(ApiKeyEntropyCheckProbe),
-        Box::new(ApiKeyRateLimitingProbe),
-        Box::new(ApiKeyErrorLeakageProbe),
-        // Session (4 probes)
-        Box::new(SessionFixationProbe),
-        Box::new(SessionCsrfMissingProbe),
-        Box::new(SessionTokenEntropyProbe),
-        Box::new(SessionLogoutInvalidationProbe),
-    ];
-
-    let category_filter = args.category.as_deref();
-    let filtered_probes: Vec<&Box<dyn Probe>> = all_probes
-        .iter()
-        .filter(|p| match category_filter {
-            Some(cat) => p.category().eq_ignore_ascii_case(cat),
-            None => true,
-        })
-        .collect();
-
-    println!("\nExecuting {} probes...\n", filtered_probes.len());
-
+    let client = build_http_client()?;
     let mut results = Vec::new();
-    let mut pass_count = 0;
-    let mut fail_count = 0;
-    let mut error_count = 0;
-
-    for probe in filtered_probes {
-        print!("  -> Running [{} / {}]... ", probe.category(), probe.id());
-        let result = run_probe_safely(&**probe, &client, &config);
-
-        match result.result {
-            ResultStatus::Pass => {
-                println!("[PASS]");
-                pass_count += 1;
-            }
-            ResultStatus::Fail => {
-                println!("[FAIL]");
-                fail_count += 1;
-            }
-            ResultStatus::Error => {
-                println!("[ERROR]");
-                error_count += 1;
-            }
+    for probe in all_probes() {
+        if args.category.as_deref().is_some_and(|c| c != probe.category)
+            || !config.has_section(probe.category)
+        {
+            continue;
         }
+        print!("  {:<34}", probe.id);
+        std::io::stdout().flush()?;
+        let result = run_probe(&probe, &client, &config);
+        println!("{:<6} {}", result.result.to_string(), result.actual_behavior);
         results.push(result);
     }
-
-    let probe_results = ProbeResults::new(target_str, args.git_ref, results);
-
-    if let Err(e) = probe_results.write_to_file(&args.out) {
-        eprintln!("[ERROR] Failed to write output file '{}': {}", args.out.display(), e);
-        return ExitCode::FAILURE;
+    for section in ["oauth", "api_key", "session"] {
+        if args.category.is_none() && !config.has_section(section) {
+            println!("  [{section}] is not in the target file, so it was skipped");
+        }
     }
 
-    println!("\n=== Execution Summary ===");
-    println!("Total Probes : {}", pass_count + fail_count + error_count);
-    println!("Passed       : {}", pass_count);
-    println!("Failed       : {}", fail_count);
-    println!("Errors       : {}", error_count);
-    println!("Contract JSON saved to: {}", args.out.display());
+    let count = |status| results.iter().filter(|r| r.result == status).count();
+    let (passed, failed, errors) =
+        (count(ResultStatus::Pass), count(ResultStatus::Fail), count(ResultStatus::Error));
+    ProbeResults::new(target, args.git_ref.clone(), results).write_to_file(&args.out)?;
 
-    ExitCode::SUCCESS
+    println!("\n{passed} passed, {failed} failed, {errors} could not be checked");
+    println!("Results: {}", args.out.display());
+    Ok(match (failed, errors) {
+        (0, 0) => ALL_PASSED,
+        (0, _) => NOT_CHECKED,
+        _ => SOME_FAILED,
+    })
+}
+
+fn origin(config: &TargetConfig) -> String {
+    let url = config.urls().first().and_then(|u| reqwest::Url::parse(u).ok());
+    url.map(|u| u.origin().ascii_serialization()).unwrap_or_else(|| "unknown".to_string())
 }

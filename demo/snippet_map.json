@@ -1,0 +1,12 @@
+{
+  "oauth_state_replay": { "file": "demo/demo_server.py", "find": "def callback(", "lines": 14 },
+  "oauth_pkce_stripping": { "file": "demo/demo_server.py", "find": "def token(", "lines": 12 },
+  "oauth_redirect_uri_manipulation": { "file": "demo/demo_server.py", "find": "def authorize(", "lines": 8 },
+  "oauth_token_leakage_referrer": { "file": "demo/demo_server.py", "find": "def callback(", "lines": 14 },
+  "oauth_refresh_token_reuse": { "file": "demo/demo_server.py", "find": "if form.get(\"grant_type\") == \"refresh_token\"", "lines": 8 },
+  "oauth_id_token_validation": { "file": "demo/demo_server.py", "find": "def validate_id_token(", "lines": 10 },
+  "api_key_scope_escalation": { "file": "demo/demo_server.py", "find": "def write_data(", "lines": 7 },
+  "api_key_rate_limiting": { "file": "demo/demo_server.py", "find": "def read_data(", "lines": 13 },
+  "session_csrf_missing": { "file": "demo/demo_server.py", "find": "def change_email(", "lines": 7 },
+  "session_logout_invalidation": { "file": "demo/demo_server.py", "find": "def logout(", "lines": 5 }
+}

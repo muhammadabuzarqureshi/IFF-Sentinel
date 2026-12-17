@@ -1,3 +1,6 @@
+# Tells IFF Sentinel where the demo server is. Copy this file and change it for your own server.
+# Every setting is explained in docs/CONFIG.md.
+
 [oauth]
 authorize_url = "http://127.0.0.1:8085/oauth/authorize"
 callback_url = "http://127.0.0.1:8085/oauth/callback"
@@ -6,16 +9,15 @@ client_id = "demo_client_id"
 client_secret = "demo_client_secret"
 redirect_uri = "http://127.0.0.1:8085/oauth/callback"
 unregistered_redirect_uri = "https://attacker.example/callback"
-third_party_resource_url = "http://127.0.0.1:8085/external"
-id_token_validation_endpoint = "http://127.0.0.1:8085/api/validate-id-token"
+id_token_validation_endpoint = "http://127.0.0.1:8085/oauth/validate-id-token"
 
 [api_key]
-read_endpoint = "http://127.0.0.1:8085/api/read-only-route"
-write_endpoint = "http://127.0.0.1:8085/api/write-route"
-valid_readonly_key = "k_demo_readonly_strong_entropy_123456789!@#$"
-rate_limit_test_endpoint = "http://127.0.0.1:8085/api/read-only-route"
-rate_limit_request_count = 10
-error_triggering_request = { endpoint = "http://127.0.0.1:8085/api/read-only-route", malformed_key = "invalid-key-xyz" }
+read_endpoint = "http://127.0.0.1:8085/api/read"
+write_endpoint = "http://127.0.0.1:8085/api/write"
+valid_readonly_key = "demo_ro_7Xk2mQ9vLp4Rz8Tn3Wc6Yb1Hd5Gf0Js"
+rate_limit_test_endpoint = "http://127.0.0.1:8085/api/read"
+rate_limit_request_count = 20
+error_triggering_request = { endpoint = "http://127.0.0.1:8085/api/read", malformed_key = "not-a-real-key" }
 
 [session]
 login_url = "http://127.0.0.1:8085/login"
