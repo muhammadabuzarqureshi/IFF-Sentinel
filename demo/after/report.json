@@ -1,8 +1,8 @@
 {
-  "run_id": "b853774d-febf-4439-906c-e69e6bc0b554",
+  "run_id": "c9301390-4c71-44f5-8f66-2e176852d74e",
   "target": "http://127.0.0.1:8085",
   "git_ref": "demo-after",
-  "timestamp": "2026-12-17T07:24:54Z",
+  "timestamp": "2026-12-17T07:35:22Z",
   "summary": {
     "total_probes": 14,
     "passed": 14,

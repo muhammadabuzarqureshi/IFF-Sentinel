@@ -1,8 +1,8 @@
 {
-  "run_id": "d52e0e24-306b-4173-85e4-64ae5893315d",
+  "run_id": "9993c4f2-5e4a-4d14-adbd-955442f3e598",
   "target": "http://127.0.0.1:8085",
   "git_ref": "demo-before",
-  "timestamp": "2026-12-17T07:24:52Z",
+  "timestamp": "2026-12-17T07:35:21Z",
   "summary": {
     "total_probes": 14,
     "passed": 4,
@@ -82,6 +82,11 @@
           89
         ],
         "snippet": "def callback(self, query):\n    state = query.get(\"state\", \"\")\n    if self.server.fixed:\n        with self.server.lock:\n            used = state in self.server.used_states\n            self.server.used_states.add(state)\n        if used:\n            return self.reply(400, {\"error\": \"state_already_used\"})\n        return self.reply(200, {\"status\": \"ok\"}, {\"Referrer-Policy\": \"no-referrer\"})\n    # HOLE oauth_state_replay: the state is not remembered, so a callback works again and again.\n    # HOLE oauth_token_leakage_referrer: links on this page tell other sites the full address.\n    self.reply(200, {\"status\": \"ok\"}, {\"Referrer-Policy\": \"unsafe-url\"})\n\ndef token(self, form):"
+      },
+      "ai": {
+        "model": "qwen2.5-coder:7b",
+        "explanation": "The server did not remember the state value, allowing the same callback to be accepted multiple times. An attacker could use this to replay the login callback and gain unauthorized access.",
+        "recommendation": "Save each state value on the server with the browser session that asked for it. Delete it as soon as it is used and refuse any callback whose state is unknown. Authorization codes must also work only once."
       }
     },
     {
@@ -98,6 +103,11 @@
           100
         ],
         "snippet": "def token(self, form):\n    if form.get(\"grant_type\") == \"authorization_code\":\n        challenge = self.server.codes.pop(form.get(\"code\"), None)\n        if challenge is None:\n            return self.reply(400, {\"error\": \"invalid_grant\"})\n        if self.server.fixed:\n            verifier = form.get(\"code_verifier\", \"\")\n            if b64(hashlib.sha256(verifier.encode()).digest()) != challenge:\n                return self.reply(400, {\"error\": \"invalid_grant\"})\n        # HOLE oauth_pkce_stripping: the code_verifier is not checked.\n        return self.give_tokens()\n    if form.get(\"grant_type\") == \"refresh_token\":"
+      },
+      "ai": {
+        "model": "qwen2.5-coder:7b",
+        "explanation": "The server did not check the code_verifier, allowing unauthorized access with a valid code.",
+        "recommendation": "Add a check for the code_verifier before giving out tokens. Compare BASE64URL(SHA256(code_verifier)) with the saved challenge."
       }
     },
     {
@@ -114,6 +124,11 @@
           74
         ],
         "snippet": "def authorize(self, query):\n    target = query.get(\"redirect_uri\", \"\")\n    if self.server.fixed and target != f\"{self.server.site}/oauth/callback\":\n        return self.reply(400, {\"error\": \"invalid_redirect_uri\"})\n    # HOLE oauth_redirect_uri_manipulation: any address is accepted.\n    code = secrets.token_urlsafe(24)\n    self.server.codes[code] = query.get(\"code_challenge\", \"\")\n    self.reply(302, headers={\"Location\": f\"{target}?{urlencode({'code': code, 'state': query.get('state', '')})}\"})"
+      },
+      "ai": {
+        "model": "qwen2.5-coder:7b",
+        "explanation": "The server accepted an unknown redirect URI, allowing attackers to redirect users to malicious sites.",
+        "recommendation": "Compare the redirect_uri exactly with registered addresses. Reject any other URI and show an error page."
       }
     },
     {
@@ -130,6 +145,11 @@
           89
         ],
         "snippet": "def callback(self, query):\n    state = query.get(\"state\", \"\")\n    if self.server.fixed:\n        with self.server.lock:\n            used = state in self.server.used_states\n            self.server.used_states.add(state)\n        if used:\n            return self.reply(400, {\"error\": \"state_already_used\"})\n        return self.reply(200, {\"status\": \"ok\"}, {\"Referrer-Policy\": \"no-referrer\"})\n    # HOLE oauth_state_replay: the state is not remembered, so a callback works again and again.\n    # HOLE oauth_token_leakage_referrer: links on this page tell other sites the full address.\n    self.reply(200, {\"status\": \"ok\"}, {\"Referrer-Policy\": \"unsafe-url\"})\n\ndef token(self, form):"
+      },
+      "ai": {
+        "model": "qwen2.5-coder:7b",
+        "explanation": "The server sets 'Referrer-Policy: unsafe-url', which can leak the callback URL to other sites, potentially revealing the OAuth token.",
+        "recommendation": "Change 'Referrer-Policy: unsafe-url' to 'Referrer-Policy: no-referrer' in the callback function and ensure the page redirects to a clean address after the token is used."
       }
     },
     {
@@ -146,6 +166,11 @@
           107
         ],
         "snippet": "if form.get(\"grant_type\") == \"refresh_token\":\n    token = form.get(\"refresh_token\")\n    if token not in self.server.refresh_tokens:\n        return self.reply(400, {\"error\": \"invalid_grant\"})\n    if self.server.fixed:\n        self.server.refresh_tokens.discard(token)\n    # HOLE oauth_refresh_token_reuse: the old refresh token stays valid.\n    return self.give_tokens()"
+      },
+      "ai": {
+        "model": "qwen2.5-coder:7b",
+        "explanation": "The server allowed the same refresh token to be used again, which could be exploited by an attacker to gain unauthorized access.",
+        "recommendation": "Cancel all tokens that came from the same login when an old refresh token is used again. Change line 105 to `self.server.refresh_tokens.remove(token)`."
       }
     },
     {
@@ -162,6 +187,11 @@
           130
         ],
         "snippet": "def validate_id_token(self):\n    token = self.headers.get(\"Authorization\", \"\").removeprefix(\"Bearer \")\n    if token.count(\".\") != 2:\n        return self.reply(401, {\"error\": \"invalid_token\"})\n    signed, _, signature = token.rpartition(\".\")\n    if self.server.fixed and not hmac.compare_digest(signature, self.sign(signed)):\n        return self.reply(401, {\"error\": \"invalid_token\"})\n    # HOLE oauth_id_token_validation: the signature is not checked, so anyone can write a token.\n    claims = signed.split(\".\")[1]\n    self.reply(200, json.loads(base64.urlsafe_b64decode(claims + \"==\")))"
+      },
+      "ai": {
+        "model": "qwen2.5-coder:7b",
+        "explanation": "The server did not check the signature of the ID token, allowing attackers to create and use forged tokens. An attacker could impersonate any user or use a token with a broken signature to gain unauthorized access.",
+        "recommendation": "Check the signature with the provider's public keys using a fixed list of allowed algorithms, never 'none'. Then check iss, aud, and exp. Change the line `if self.server.fixed and not hmac.compare_digest(signature, self.sign(signed)):` to `if self.server.fixed and not self.verify_signature(token):` and add the method `def verify_signature(self, token):` to perform the signature verification."
       }
     },
     {
@@ -178,6 +208,11 @@
           157
         ],
         "snippet": "def write_data(self):\n    if not self.has_key():\n        return self.reply(401, {\"error\": \"invalid_api_key\"})\n    if self.server.fixed:\n        return self.reply(403, {\"error\": \"insufficient_scope\"})\n    # HOLE api_key_scope_escalation: the key is known, but nobody checks that it may only read.\n    self.reply(200, {\"status\": \"written\"})"
+      },
+      "ai": {
+        "model": "qwen2.5-coder:7b",
+        "explanation": "The server allowed a read-only API key to write data, which could lead to unauthorized modifications.",
+        "recommendation": "Check the key's allowed actions before processing write requests. Modify the `write_data` function to verify the key's scope."
       }
     },
     {
@@ -194,6 +229,11 @@
           149
         ],
         "snippet": "def read_data(self):\n    if not self.has_key():\n        return self.reply(401, {\"error\": \"invalid_api_key\"})\n    if self.server.fixed:\n        with self.server.lock:\n            now = time.monotonic()\n            self.server.reads = [t for t in self.server.reads if now - t < 2]\n            self.server.reads.append(now)\n            too_many = len(self.server.reads) > RATE_LIMIT\n        if too_many:\n            return self.reply(429, {\"error\": \"rate_limit_exceeded\"}, {\"Retry-After\": \"2\"})\n    # HOLE api_key_rate_limiting: there is no limit.\n    self.reply(200, {\"data\": \"read_ok\"})"
+      },
+      "ai": {
+        "model": "qwen2.5-coder:7b",
+        "explanation": "The server did not limit the rate of requests, allowing 20 requests in a short period. An attacker could exploit this to perform a denial of service by overwhelming the server with requests.",
+        "recommendation": "Add a rate limiting mechanism to the `read_data` function. Use a dictionary to count requests per API key and address, and return HTTP 429 with a Retry-After header when the limit is exceeded."
       }
     },
     {
@@ -210,6 +250,11 @@
           190
         ],
         "snippet": "def change_email(self):\n    if self.session() not in self.server.sessions:\n        return self.reply(401, {\"error\": \"not_logged_in\"})\n    if self.server.fixed and self.headers.get(\"Origin\") != self.server.site:\n        return self.reply(403, {\"error\": \"csrf_check_failed\"})\n    # HOLE session_csrf_missing: a form on any other website can send this for the user.\n    self.reply(200, {\"status\": \"email_changed\"})"
+      },
+      "ai": {
+        "model": "qwen2.5-coder:7b",
+        "explanation": "The server did not check for a CSRF token, allowing an attacker to change a user's email from another website.",
+        "recommendation": "Add a CSRF token check to the `change_email` function. Set the SameSite attribute of the session cookie to Lax or Strict."
       }
     },
     {
@@ -226,6 +271,11 @@
           196
         ],
         "snippet": "def logout(self):\n    if self.server.fixed:\n        self.server.sessions.discard(self.session())\n    # HOLE session_logout_invalidation: only the browser forgets the session, the server does not.\n    self.reply(200, {\"status\": \"logged_out\"}, {\"Set-Cookie\": \"session=; Max-Age=0; Path=/\"})"
+      },
+      "ai": {
+        "model": "qwen2.5-coder:7b",
+        "explanation": "The server did not invalidate the session on the server side after logout, allowing the old session to be used. An attacker could use this to access protected pages without logging in again.",
+        "recommendation": "Delete the session on the server at logout. Change line 192 to: `self.server.sessions.discard(self.session())`"
       }
     }
   ]

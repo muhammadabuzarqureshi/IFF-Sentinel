@@ -1,8 +1,8 @@
 {
-  "run_id": "d52e0e24-306b-4173-85e4-64ae5893315d",
+  "run_id": "9993c4f2-5e4a-4d14-adbd-955442f3e598",
   "target": "http://127.0.0.1:8085",
   "git_ref": "demo-before",
-  "timestamp": "2026-12-17T07:24:52Z",
+  "timestamp": "2026-12-17T07:28:51Z",
   "probes": [
     {
       "id": "oauth_state_replay",
@@ -34,7 +34,7 @@
       "actual_behavior": "A code was exchanged without the right verifier (no verifier: HTTP 200, a wrong verifier: HTTP 200)",
       "result": "FAIL",
       "severity": "HIGH",
-      "evidence": "With the right verifier: accepted\nWith no verifier: HTTP 200\n{\"access_token\":\"7jZi...[32 characters]\",\"id_token\":\"eyJh...[187 characters]\",\"refresh_token\":\"W7CA...[32 characters]\"}\nWith a wrong verifier: HTTP 200\n{\"access_token\":\"i__n...[32 characters]\",\"id_token\":\"eyJh...[187 characters]\",\"refresh_token\":\"E4SW...[32 characters]\"}"
+      "evidence": "With the right verifier: accepted\nWith no verifier: HTTP 200\n{\"access_token\":\"A3Nl...[32 characters]\",\"id_token\":\"eyJh...[187 characters]\",\"refresh_token\":\"w6Uo...[32 characters]\"}\nWith a wrong verifier: HTTP 200\n{\"access_token\":\"YwYZ...[32 characters]\",\"id_token\":\"eyJh...[187 characters]\",\"refresh_token\":\"TC0Z...[32 characters]\"}"
     },
     {
       "id": "oauth_redirect_uri_manipulation",
@@ -42,7 +42,7 @@
       "description": "Are unknown redirect addresses refused?",
       "request_sent": {
         "method": "GET",
-        "url": "http://127.0.0.1:8085/oauth/authorize?response_type=code&client_id=demo_client_id&redirect_uri=https%3A%2F%2Fattacker.example%2Fcallback&state=iff-state&code_challenge=y2MWxHEY8nyaemJT0Q5d81PE3DD-xt47eoO7HrY-Dxc&code_challenge_method=S256",
+        "url": "http://127.0.0.1:8085/oauth/authorize?response_type=code&client_id=demo_client_id&redirect_uri=https%3A%2F%2Fattacker.example%2Fcallback&state=iff-state&code_challenge=kbS7_BrRpYzf_uayQiVHZmIIs9lVf2kdVoMRRe7a8WY&code_challenge_method=S256",
         "headers": {},
         "body": null
       },
@@ -50,7 +50,7 @@
       "actual_behavior": "The server used the unknown address https://attacker.example/callback (HTTP 302)",
       "result": "FAIL",
       "severity": "HIGH",
-      "evidence": "HTTP 302\nLocation: https://attacker.example/callback?code=maB_...[32 characters]&state=iff-state\n{}"
+      "evidence": "HTTP 302\nLocation: https://attacker.example/callback?code=Jv9T...[32 characters]&state=iff-state\n{}"
     },
     {
       "id": "oauth_token_leakage_referrer",
@@ -58,7 +58,7 @@
       "description": "Can the code in the callback address reach other sites?",
       "request_sent": {
         "method": "GET",
-        "url": "http://127.0.0.1:8085/oauth/callback?code=T25B...[32 characters]&state=ba8a3759-d902-4990-b6f1-77f2a2262435",
+        "url": "http://127.0.0.1:8085/oauth/callback?code=HaeU...[32 characters]&state=50944859-2b0b-432a-9794-ec27bddaf0d0",
         "headers": {},
         "body": null
       },
@@ -82,7 +82,7 @@
       "actual_behavior": "The old refresh token was accepted again (HTTP 200)",
       "result": "FAIL",
       "severity": "HIGH",
-      "evidence": "First refresh: HTTP 200\nSame token again: HTTP 200\n{\"access_token\":\"ipF2...[32 characters]\",\"id_token\":\"eyJh...[187 characters]\",\"refresh_token\":\"nxyh...[32 characters]\"}"
+      "evidence": "First refresh: HTTP 200\nSame token again: HTTP 200\n{\"access_token\":\"sR_j...[32 characters]\",\"id_token\":\"eyJh...[187 characters]\",\"refresh_token\":\"55y6...[32 characters]\"}"
     },
     {
       "id": "oauth_id_token_validation",
@@ -147,7 +147,7 @@
       "actual_behavior": "The bad key was refused with a general error (HTTP 401)",
       "result": "PASS",
       "severity": "LOW",
-      "evidence": "HTTP 401\nserver: BaseHTTP/0.6 Python/3.14.10\ndate: Thu, 17 Dec 2026 07:24:52 GMT\ncontent-type: application/json\ncontent-length: 28\n\n{\"error\": \"invalid_api_key\"}"
+      "evidence": "HTTP 401\nserver: BaseHTTP/0.6 Python/3.13.18\ndate: Thu, 17 Dec 2026 07:28:51 GMT\ncontent-type: application/json\ncontent-length: 28\n\n{\"error\": \"invalid_api_key\"}"
     },
     {
       "id": "api_key_rate_limiting",
@@ -183,7 +183,7 @@
       "actual_behavior": "The session from before the login gives no access (HTTP 401)",
       "result": "PASS",
       "severity": "HIGH",
-      "evidence": "Cookie: session\nBefore login (made up): iffp...[42 characters]\nAfter login: v75p...[43 characters]\nProtected page with the old one: HTTP 401"
+      "evidence": "Cookie: session\nBefore login (made up): iffp...[42 characters]\nAfter login: BSQn...[43 characters]\nProtected page with the old one: HTTP 401"
     },
     {
       "id": "session_csrf_missing",
@@ -210,10 +210,10 @@
       "description": "Is the session ID hard to guess?",
       "request_sent": null,
       "expected_behavior": "Every login gives a new ID with at least 80 bits of estimated randomness",
-      "actual_behavior": "The session ID has about 209 bits of randomness",
+      "actual_behavior": "The session ID has about 216 bits of randomness",
       "result": "PASS",
       "severity": "MEDIUM",
-      "evidence": "Sufficient entropy: 209.3 bits (threshold: >= 80.0 bits)\nFirst login: 6nc9...[43 characters]\nSecond login: Vebe...[43 characters]"
+      "evidence": "Sufficient entropy: 215.8 bits (threshold: >= 80.0 bits)\nFirst login: C5lG...[43 characters]\nSecond login: skyN...[43 characters]"
     },
     {
       "id": "session_logout_invalidation",
