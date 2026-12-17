@@ -10,7 +10,7 @@ The name comes from "identify friend or foe", the radio question that aircraft m
 
 ## Try it
 
-You need [Rust](https://rustup.rs) 1.88 or newer and [Python](https://www.python.org) 3.11 or newer. There are no Python packages to install.
+You need [Rust](https://rustup.rs) 1.89 or newer and [Python](https://www.python.org) 3.11 or newer. There are no Python packages to install.
 
 ```bash
 git clone https://github.com/muhammadabuzarqureshi/IFF-Sentinel
